@@ -1213,7 +1213,7 @@ function compute_cell_to_facets(
   @assert length(get_reffes(grid)) == 1
   p = get_polytope(get_cell_reffe(grid)[1])
   @notimplementedif desc.map !== identity
-  n = Threads.nthreads()
+  n = Threads.maxthreadid()
   thread_to_cells = [ Int32[] for _ in 1:n ]
   thread_to_stl_facets = [ Int32[] for _ in 1:n ]
   coords = get_node_coordinates(grid)
@@ -1221,7 +1221,7 @@ function compute_cell_to_facets(
   @check all(coords[1] .< coords[end] )
   c = [ ( get_cell_cache(stl), array_cache(cell_to_nodes) ) for _ in 1:n ]
   δ = CELL_EXPANSION_FACTOR
-  Threads.@threads for stl_facet in 1:num_cells(stl)
+  Threads.@threads :static for stl_facet in 1:num_cells(stl)
     facet_mask[stl_facet] || continue
     i = Threads.threadid()
     cc,nc = c[i]
@@ -1294,11 +1294,11 @@ end
 
 function filter_intersections(a::Grid,b,a_to_b)
   CELL_EXPANSION_FACTOR = 1e-3
-  n = Threads.nthreads()
+  n = Threads.maxthreadid()
   t_as = map(_->Int32[],1:n)
   t_bs = map(_->Int32[],1:n)
   t_c = map(_->(get_cell_cache(a),get_cell_cache(b),array_cache(a_to_b)),1:n)
-  Threads.@threads for ai in 1:num_cells(a)
+  Threads.@threads :static for ai in 1:num_cells(a)
     i = Threads.threadid()
     ca,cb,c = t_c[i]
     as = t_as[i]

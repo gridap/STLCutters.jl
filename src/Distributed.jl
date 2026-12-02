@@ -160,7 +160,7 @@ function find_root_part(
       0
     end
   end
-  emit!(root_part,root_part)
+  root_part = multicast(root_part)
   PartitionedArrays.getany(root_part)
 end
 
