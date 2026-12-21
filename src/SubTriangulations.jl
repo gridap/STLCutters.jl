@@ -430,7 +430,7 @@ end
 ## Threading data
 
 function _get_threaded_empty_arrays(stl::STL)
-  n = Threads.nthreads()
+  n = Threads.maxthreadid()
   [ _get_empty_arrays(stl::STL) for _ in 1:n ]
 end
 
@@ -460,7 +460,7 @@ function _get_empty_arrays(stl::STL)
 end
 
 function _threaded_empty_array(::Type{T}) where T
-  n = Threads.nthreads()
+  n = Threads.maxthreadid()
   [ T[] for i in 1:n ]
 end
 
@@ -485,7 +485,7 @@ function _get_caches(c_to_n)
 end
 
 function _get_threaded_caches(c_to_n)
-  n = Threads.nthreads()
+  n = Threads.maxthreadid()
   [ _get_caches(c_to_n) for _ in 1:n ]
 end
 
@@ -559,7 +559,7 @@ function _append_boundary_facets!(submesh_arrays,X,T,f_to_lbgf,io,bgcell)
 end
 
 function _append_threaded_submesh!(submesh)
-  n = Threads.nthreads()
+  n = Threads.maxthreadid()
   for i in 2:n
     _append_submesh_arrays!(submesh[1],submesh[i])
   end
