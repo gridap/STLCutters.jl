@@ -30,63 +30,37 @@ function interior_simplices(p::GeneralPolytope;kwargs...)
   coords = empty(get_vertex_coordinates(p))
   simplices = Vector{Int32}[]
   for piece in convex_decomposition(p;kwargs...)
-    cone_simplices!(simplices,piece,length(coords))
+    offset = length(coords)
+    foreach_cone_simplex(piece) do simplex
+      push!(simplices,collect(Int32,simplex .+ offset))
+    end
     append!(coords,get_vertex_coordinates(piece))
   end
   coords,simplices
 end
 
-# The cones of the components of `p`, each of them convex, appended to `simplices` with the
-# vertex ids shifted by `offset`. Vertices with the same parent are at the same place: the
-# facets through the apex or one of its copies, and the simplices with two such vertices,
-# have no measure and are left out.
-function cone_simplices!(simplices,p::GeneralPolytope{D},offset::Integer) where D
+# `f(simplex)` for the simplices (tuples of vertices) that fill `p`, whose components must
+# be convex: the cone of each component from its first vertex over the facets that do not
+# contain it. Vertices with the same parent are at the same place: the facets through the
+# apex or one of its copies, and the simplices with two such vertices, have no measure and
+# are left out.
+function foreach_cone_simplex(f,p::GeneralPolytope)
   parent = get_metadata(p).vertex_to_parent_vertex
   apex = component_first_vertices(p)
   foreach_facet(p) do facet
     a = apex[first(facet)]
     any( v -> parent[v] == parent[a], facet ) && return
     foreach_fan_simplex(facet,parent) do simplex
-      push!(simplices,Int32[ a+offset, (simplex .+ offset)... ])
+      f((a,simplex...))
     end
   end
-  simplices
 end
 
-# For each vertex, the first vertex of its connected component (0 if the vertex is inactive)
-function component_first_vertices(p::GeneralPolytope)
-  graph = get_graph(p)
-  first_vertex = zeros(Int32,num_vertices(p))
-  stack = Int32[]
-  for v in 1:num_vertices(p)
-    (isactive(p,v) && first_vertex[v] == 0) || continue
-    first_vertex[v] = v
-    push!(stack,v)
-    while !isempty(stack)
-      for w in graph[pop!(stack)]
-        if w ∉ (UNSET,OPEN) && first_vertex[w] == 0
-          first_vertex[w] = v
-          push!(stack,w)
-        end
-      end
-    end
-  end
-  first_vertex
-end
+# `f(simplex)` for the simplices of a convex face: the vertex or the edge itself, the
+# triangles of the fan of a polygon from its first vertex. `parent` says which vertices
+# are at the same place: the simplices with two of them are left out.
+foreach_fan_simplex(f,vertex::NTuple{1},parent) = f(vertex)
 
-# `f(facet)` for every facet of `p`, as the list of its vertices: the edges (vertex, next)
-# of a polygon, the faces of a polyhedron
-function foreach_facet(f,p::GeneralPolytope{2})
-  graph = get_graph(p)
-  for v in 1:num_vertices(p)
-    isactive(p,v) && f((Int32(v),graph[v][2]))
-  end
-end
-
-foreach_facet(f,p::GeneralPolytope{3}) = foreach_face(f,p)
-
-# `f(simplex)` for the simplices of a convex facet: the edge itself, the triangles of the
-# fan of a face from its first vertex
 function foreach_fan_simplex(f,edge::NTuple{2},parent)
   v,w = edge
   parent[v] ≠ parent[w] && f(edge)

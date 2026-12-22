@@ -10,7 +10,7 @@ using Gridap.ReferenceFEs
 using Gridap.ReferenceFEs: GeneralPolytope, get_graph, isactive, signed_volume
 using Gridap.ReferenceFEs: generate_facet_to_vertices
 using STLCutters
-using STLCutters: convex_decomposition, reflex_faces, graph_area
+using STLCutters: convex_decomposition, reflex_planes, num_planes, graph_area
 
 const tol = 1e-12
 
@@ -48,8 +48,7 @@ function is_convex_cycle(c,orientation)
 end
 
 function test_decomposition(p::GeneralPolytope{2};area,reflex)
-  faces,planes = reflex_faces(p)
-  @test length(faces) == length(planes) == reflex
+  @test num_planes(reflex_planes(p)) == reflex
   pieces = convex_decomposition(p)
   @test sum(abs∘graph_area,pieces) ≈ abs(area)
   @test all( q -> sign(graph_area(q)) == sign(area), pieces )
@@ -94,8 +93,7 @@ function has_convex_components(p::GeneralPolytope{3})
 end
 
 function test_decomposition(p::GeneralPolytope{3};volume,reflex)
-  faces,planes = reflex_faces(p)
-  @test length(faces) == length(planes) == reflex
+  @test num_planes(reflex_planes(p)) == reflex
   @test signed_volume(p) ≈ volume
   pieces = convex_decomposition(p)
   @test sum(signed_volume,pieces) ≈ volume
@@ -105,7 +103,7 @@ end
 
 # Polygons
 
-@inferred reflex_faces(polygon(U))
+@inferred reflex_planes(polygon(U))
 @inferred convex_decomposition(polygon(U))
 @test convex_decomposition(polygon(square)) |> only |> graph_area ≈ 1
 test_decomposition(polygon(square);area=1,reflex=0)
@@ -120,7 +118,7 @@ test_decomposition(polygon(comb);area=13,reflex=6)
 flattened(q) = GeneralPolytope{2}(flatten.(get_vertex_coordinates(q)),get_graph(q))
 for (xy,area,reflex) in ((square,1,0),(U,5,2),(arches,9,2),(M,6,1),(comb,13,6),(reverse(U),-5,2))
   p = embedded_polygon(xy)
-  @test length(first(reflex_faces(p))) == reflex
+  @test num_planes(reflex_planes(p)) == reflex
   pieces = convex_decomposition(p)
   @test length(pieces) == length(convex_decomposition(polygon(xy)))
   @test sum(norm∘graph_area,pieces) ≈ abs(area)
@@ -134,7 +132,7 @@ test_decomposition(polygon(reverse(U));area=-5,reflex=2)
 
 # Polyhedra with non-convex faces
 
-@inferred reflex_faces(prism(U))
+@inferred reflex_planes(prism(U))
 @inferred convex_decomposition(prism(U))
 @test length(convex_decomposition(prism(square))) == 1
 test_decomposition(prism(L);volume=3,reflex=1)

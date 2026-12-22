@@ -26,6 +26,7 @@ using Gridap.ReferenceFEs: check_polytope_graph
 using Gridap.ReferenceFEs: get_graph
 using Gridap.ReferenceFEs: get_facet_normal
 using Gridap.ReferenceFEs: signed_volume
+using Gridap.ReferenceFEs: signed_area
 using Gridap.ReferenceFEs: PolytopalQuadrature
 using Gridap.ReferenceFEs: simplex_polytope
 using Gridap.Geometry: PolytopalDiscreteModel
@@ -119,6 +120,8 @@ include("PlaneLists.jl")
 include("Polyhedra/Polyhedra.jl")
 include("Polyhedra/PlaneData.jl")
 include("Polyhedra/Clipping.jl")
+include("Polyhedra/FaceWalks.jl")
+include("Polyhedra/PolytopePlanes.jl")
 include("Polyhedra/ConvexDecomposition.jl")
 include("Polyhedra/Kernels.jl")
 include("Polyhedra/Simplexify.jl")

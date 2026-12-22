@@ -8,23 +8,27 @@
 """
     kernel_polytope(p::GeneralPolytope;atol=0) -> Union{GeneralPolytope,Nothing}
 
-  The kernel of the polygon or polyhedron `p`: `p` clipped by the planes of all its facets.
-  `nothing` if it is empty. It can have no interior (a face, an edge or a point of `p`):
-  see [`kernel_point`](@ref).
+  The kernel of the polygon or polyhedron `p`: `p` clipped by the planes of all its facets
+  (`facet_planes`). `nothing` if it is empty. It can have no interior (a face, an edge or
+  a point of `p`): see [`kernel_point`](@ref).
 
   Vertices closer than `atol` to the plane of a facet are taken to be on it; those of the
   facet itself always are.
 """
-function kernel_polytope(p::GeneralPolytope{D};atol=0) where D
-  facets,planes = facet_planes(p)
+kernel_polytope(p::GeneralPolytope;atol=0) = kernel_polytope(p,facet_planes(p);atol)
+
+function kernel_polytope(p::GeneralPolytope{D},planes::PlaneList;atol=0) where D
   q = GeneralPolytope{D}(get_vertex_coordinates(p),get_graph(p),isopen(p),tracking)
   vertex_to_facets = get_metadata(q).vertex_to_original_faces
-  for (facet,vertices) in enumerate(facets), v in vertices
-    push!(vertex_to_facets[v],facet)
+  facet = Ref(0)
+  foreach_facet(p) do vertices
+    facet[] += 1
+    for v in vertices
+      push!(vertex_to_facets[v],get_plane_ids(planes)[facet[]])
+    end
   end
-  ids = 1:length(planes)
-  compute_distances!(q,planes,ids;atol)
-  clip(q,ids;boundary=true)
+  compute_distances!(q,planes;atol)
+  clip(q,planes;boundary=true)
 end
 
 """
@@ -36,42 +40,11 @@ end
   interior.
 """
 function kernel_point(p::GeneralPolytope;atol=0)
-  kernel = kernel_polytope(p;atol)
+  planes = facet_planes(p)
+  kernel = kernel_polytope(p,planes;atol)
   !isnothing(kernel) || return nothing
-  x = vertex_mean(kernel)
-  _,planes = facet_planes(p)
-  all( plane -> signed_distance(x,plane) < -atol, planes ) ? x : nothing
-end
-
-# The mean of the vertices of a clipped polytope, those at the same place counted once
-function vertex_mean(p::GeneralPolytope)
-  X = get_vertex_coordinates(p)
-  parent = get_metadata(p).vertex_to_parent_vertex
-  vertices = filter( v -> isactive(p,v) && parent[v] == v, 1:num_vertices(p) )
-  sum( v -> X[v], vertices ) / length(vertices)
-end
-
-# The facets of `p`, each as its vertices, and their planes, with the normal outwards
-function facet_planes(p::GeneralPolytope{2})
-  X,graph = get_vertex_coordinates(p),get_graph(p)
-  normal = polygon_normal(p)
-  facets,planes = NTuple{2,Int32}[],empty_planes(p)
-  for v in 1:num_vertices(p)
-    isactive(p,v) || continue
-    next = graph[v][2]
-    push!(facets,(v,next))
-    push!(planes,Plane(X[v],outward(normal,normalize(X[next]-X[v]))))
-  end
-  facets,planes
-end
-
-function facet_planes(p::GeneralPolytope{3})
-  X = get_vertex_coordinates(p)
-  facets = get_faces(p,2,0)
-  orientation = sign(signed_volume(p))
-  planes = empty_planes(p)
-  for (vertices,normal) in zip(facets,get_facet_normal(p))
-    push!(planes,Plane(X[first(vertices)],orientation*normal))
-  end
-  facets,planes
+  X = get_vertex_coordinates(kernel)
+  vertices = findall( v -> isactive(kernel,v), 1:num_vertices(kernel) )
+  x = sum( v -> X[v], vertices ) / length(vertices)
+  all( plane -> signed_distance(x,plane) < -atol, planes.planes ) ? x : nothing
 end

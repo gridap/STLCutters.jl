@@ -21,7 +21,7 @@ using GridapEmbedded.Interfaces: ImmersedDiscreteModel, SubFaceTriangulation
 using GridapEmbedded.Interfaces: get_iface_to_cutfaces, get_cutfaces, get_bgcell_to_cutfaces
 using GridapEmbedded.LevelSetCutters: RecursivePlaneCutter
 using STLCutters
-using STLCutters: graph_area, reflex_faces
+using STLCutters: graph_area, reflex_planes, get_plane_ids
 
 include("PolytopalModels.jl")
 
@@ -59,7 +59,7 @@ function coverage_errors(m)
   end
 end
 
-num_nonconvex(imodel) = count( p -> !isempty(first(reflex_faces(p))), get_polytopes(get_grid_topology(imodel)) )
+num_nonconvex(imodel) = count( p -> !isempty(get_plane_ids(reflex_planes(p))), get_polytopes(get_grid_topology(imodel)) )
 
 function test_coverage(imodel,bgmodel;nonconvex)
   @test (num_nonconvex(imodel) > 0) == nonconvex

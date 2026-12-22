@@ -11,6 +11,9 @@
 #                           (`get_offset(stl,d)` + index): its facets (their planes) and its
 #                           edges (the bisector, "reflex", plane of the two facets around)
 #
+# For a polytope on its own (`facet_planes`, `reflex_planes`) and for the cells of an
+# immersed model, the positive ids are faces of the polytope or of the model instead.
+#
 # A `PlaneList` carries planes together with their ids, which is how the cell cut hands them
 # to the polyhedra (`compute_distances!`, `clip`).
 
@@ -31,6 +34,9 @@ struct PlaneList{P<:AbstractPlane}
     new{P}(ids,planes,interior_is_negative)
   end
 end
+
+"Planes that keep their negative side (outward normals), with the given ids."
+PlaneList(ids,planes::Vector{<:AbstractPlane}) = PlaneList(collect(Int32,ids),planes,fill(true,length(planes)))
 
 get_plane_ids(a::PlaneList) = a.ids
 

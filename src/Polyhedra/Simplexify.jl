@@ -1,6 +1,6 @@
-# From polyhedra to simplices: the walk over the faces of a polyhedron (`foreach_face`), the
-# triangulation of its boundary (the part on the surface, the part on the facets of the
-# background cell) and the tetrahedra of its interior.
+# From polyhedra to simplices: the triangulation of the boundary of a polyhedron (the part
+# on the surface, the part on the facets of the background cell) and the tetrahedra of its
+# interior.
 
 """
     simplexify_boundary(p::Polyhedron,t::GridTopology)
@@ -121,46 +121,6 @@ end
 
 function simplexify_cell_boundary(P::Polyhedron,p::Polytope)
   simplexify_cell_boundary(P,num_facets(p))
-end
-
-"""
-    foreach_face(f,poly::Polyhedron)
-
-  Call `f(face)` for every closed face of `poly`, where `face` lists the vertices around
-  it. The vector is reused from one face to the next: copy it to keep it.
-
-  The faces are the orbits of the rotation system stored in the graph of `poly`: after the
-  edge `(a,b)` comes the edge from `b` to the neighbour of `b` that follows `a`. Each face
-  is visited once, starting at its first vertex in the numbering of `poly` (so in the order
-  of `simplexify_surface`). Faces interrupted by an open or unset edge are skipped.
-"""
-function foreach_face(f,poly::Polyhedron)
-  graph = get_graph(poly)
-  # the edge leaving `v` towards its `i`-th neighbour has the id `first_edge[v]+i`
-  first_edge = zeros(Int,num_vertices(poly)+1)
-  for v in 1:num_vertices(poly)
-    first_edge[v+1] = first_edge[v] + length(graph[v])
-  end
-  visited = falses(first_edge[end])
-  face = Int32[]
-  for v in 1:num_vertices(poly)
-    isactive(poly,v) || continue
-    for i in eachindex(graph[v])
-      !visited[first_edge[v]+i] || continue
-      visited[first_edge[v]+i] = true
-      empty!(face)
-      push!(face,v)
-      vcurrent, vnext = v, graph[v][i]
-      while vnext ∉ (v,OPEN,UNSET)
-        push!(face,vnext)
-        inext = findfirst(isequal(vcurrent),graph[vnext])
-        inext = ( inext % length(graph[vnext]) ) + 1
-        visited[first_edge[vnext]+inext] = true
-        vcurrent, vnext = vnext, graph[vnext][inext]
-      end
-      vnext == v && f(face)
-    end
-  end
 end
 
 """

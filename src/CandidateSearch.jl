@@ -24,6 +24,9 @@ end
   each cell in `a` using optimizations for a `CartesianGrid`.
   The output is a vector of vectors.
 
+  With `bounding_box=true` only the bounding boxes of the cells of `b` are compared with
+  the cells of `a`: `b` can then be any grid (e.g. of general polytopes).
+
   !!! note
   This function allows **false positives**.
 """
@@ -51,7 +54,7 @@ function compute_cell_to_facets(
     facet_mask[stl_facet] || continue
     i = Threads.threadid()
     cc,nc = c[i]
-    if is_simplex(stl,stl_facet)
+    if !bounding_box && is_simplex(stl,stl_facet)
       f = get_cell!(cc,stl,stl_facet)
     end
     pmin,pmax = get_bounding_box!(cc,stl,stl_facet)
