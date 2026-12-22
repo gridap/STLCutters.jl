@@ -6,7 +6,7 @@ module FaceCutterPredicatesTests
 using Test, Random, LinearAlgebra
 using Gridap: Point, VectorValue
 using STLCutters
-using STLCutters.FaceCutters: above_plane, crossing_side, line_side, vertex_side, compare, compare_line_crossings, pcs, PC
+using STLCutters: above_plane, crossing_side, line_side, vertex_side, compare_line_crossings, perturbed_coordinates, PerturbedCoordinate
 
 setprecision(BigFloat,1024)
 const EPS = big"1e-30"
@@ -90,16 +90,16 @@ end
   end
 end
 
-# General perturbed coordinates (`PC`): x + Σ_k d_k ε^k with random small rational d's
+# General perturbed coordinates (`PerturbedCoordinate`): x + Σ_k d_k ε^k with random small rational d's
 # (including λ ε^a terms of auxiliary coordinates), against the explicit evaluation.
 rd() = ntuple(k -> rand(rng,(0,0,1,-1,2)) // rand(rng,(1,2,3)), 4)
 function rpc(s)
   x = rand(rng,-3:3)/s
-  PC(x,rd())
+  PerturbedCoordinate(x,rd())
 end
-val(c::PC) = BigFloat(c.x) + sum(BigFloat(c.d[k])*EPS^k for k in 1:4)
+val(c::PerturbedCoordinate) = BigFloat(c.x) + sum(BigFloat(c.d[k])*EPS^k for k in 1:4)
 
-@testset "PC predicates vs explicit ε" begin
+@testset "PerturbedCoordinate predicates vs explicit ε" begin
   for it in 1:5000
     s = rand(rng,(1,3,10))
     p, q = rp(s), rp(s)
@@ -128,21 +128,21 @@ val(c::PC) = BigFloat(c.x) + sum(BigFloat(c.d[k])*EPS^k for k in 1:4)
     end
     x, y = rpc(s), rpc(s)
     ref = bsign(val(x) - val(y))
-    ref != 0 && @test compare(x,y) == ref
+    ref != 0 && @test cmp(x,y) == ref
   end
 end
 
-@testset "PC methods == fast methods on background coordinates" begin
+@testset "PerturbedCoordinate methods == fast methods on background coordinates" begin
   for it in 1:5000
     s = rand(rng,(1,3,10))
     p, q, l, p3 = rp(s), rp(s), rp(s), rp(s)
     ex = rand(rng,EXS)
     a = rand(rng,1:3); b = rand(rng,setdiff(1:3,a)); c, d = rand(rng,-3:3)/s, rand(rng,-3:3)/s
     above_plane(p[a],c) != above_plane(q[a],c) &&
-      @test crossing_side(p,q,a,PC(c,ex[a]),b,PC(d,ex[b])) == crossing_side(p,q,a,c,b,d;ex)
+      @test crossing_side(p,q,a,PerturbedCoordinate(c,ex[a]),b,PerturbedCoordinate(d,ex[b])) == crossing_side(p,q,a,c,b,d;ex)
     b2, c2 = mod1(a+1,3), mod1(a+2,3)
-    p != q && @test line_side(p,q,PC(l[b2],ex[b2]),PC(l[c2],ex[c2]),b2,c2) == line_side(p,q,l,b2,c2;ex)
-    norm(cross(q-p,p3-p)) != 0 && @test vertex_side(p,q,p3,pcs(l,ex)) == vertex_side(p,q,p3,l;ex)
+    p != q && @test line_side(p,q,PerturbedCoordinate(l[b2],ex[b2]),PerturbedCoordinate(l[c2],ex[c2]),b2,c2) == line_side(p,q,l,b2,c2;ex)
+    norm(cross(q-p,p3-p)) != 0 && @test vertex_side(p,q,p3,perturbed_coordinates(l,ex)) == vertex_side(p,q,p3,l;ex)
   end
 end
 

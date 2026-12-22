@@ -187,7 +187,7 @@ Exact comparison of the a-coordinates of the crossings of the perturbed line
 Always evaluated in exact arithmetic (no float filter): it is only needed to order two
 crossings on the same background edge, which is rare (≤ a few hundred calls per cut).
 """
-compare_line_crossings(t1,t2,a::Int,l;ex=BG_EXPONENTS) = compare_line_crossings(t1,t2,a,pcs(l,ex))
+compare_line_crossings(t1,t2,a::Int,l;ex=BG_EXPONENTS) = compare_line_crossings(t1,t2,a,perturbed_coordinates(l,ex))
 
 ############################################################################################
 # General perturbed coordinates.
@@ -201,28 +201,28 @@ compare_line_crossings(t1,t2,a::Int,l;ex=BG_EXPONENTS) = compare_line_crossings(
 # orderings along a line, both rare. The Float64 methods above are their fast
 # specialisations for background coordinates (d = unit vector e_a).
 
-struct PC
+struct PerturbedCoordinate
   x :: RBig
   d :: NTuple{4,RBig}
 end
-PC(x::Real,k::Int) = PC(RBig(x),ntuple(i -> i == k ? one(RBig) : zero(RBig), 4))
+PerturbedCoordinate(x::Real,k::Int) = PerturbedCoordinate(RBig(x),ntuple(i -> i == k ? one(RBig) : zero(RBig), 4))
 
 # Sign of x - y
-function compare(x::PC,y::PC)
+function Base.cmp(x::PerturbedCoordinate,y::PerturbedCoordinate)
   _sos_sign(_sgn(x.x - y.x),((k,_sgn(x.d[k]-y.d[k])) for k in 1:4)...)
 end
-Base.isless(x::PC,y::PC) = compare(x,y) < 0
+Base.isless(x::PerturbedCoordinate,y::PerturbedCoordinate) = cmp(x,y) < 0
 
 # Sign of P₀ + Σ_k ε^k P_k
 _sos_sign_coeffs(P0,P) = _sos_sign(_sgn(P0),((k,_sgn(P[k])) for k in 1:4)...)
 _ex3(p) = map(_exact,Tuple(p))
 
 """
-    crossing_side(p, q, a, c::PC, b, d::PC) -> ±1
+    crossing_side(p, q, a, c::PerturbedCoordinate, b, d::PerturbedCoordinate) -> ±1
 
 Sign of `X_b - d`, `X = [p,q] ∩ {x_a = c}`, for perturbed coordinates `c`, `d`.
 """
-function crossing_side(p,q,a::Int,c::PC,b::Int,d::PC)
+function crossing_side(p,q,a::Int,c::PerturbedCoordinate,b::Int,d::PerturbedCoordinate)
   P, Q = _ex3(p), _ex3(q)
   sa = _sgn(Q[a] - P[a]); @assert sa != 0
   # (X_b - d)(q_a - p_a) = (p_b - d)(q_a - p_a) + (q_b - p_b)(c - p_a)
@@ -232,12 +232,12 @@ function crossing_side(p,q,a::Int,c::PC,b::Int,d::PC)
 end
 
 """
-    line_side(p, q, Lb::PC, Lc::PC, b, c) -> ±1
+    line_side(p, q, Lb::PerturbedCoordinate, Lc::PerturbedCoordinate, b, c) -> ±1
 
 Orientation of the perturbed point `(Lb, Lc)` w.r.t. the directed segment `p -> q`
 projected onto the `(b,c)` plane.
 """
-function line_side(p,q,Lb::PC,Lc::PC,b::Int,c::Int)
+function line_side(p,q,Lb::PerturbedCoordinate,Lc::PerturbedCoordinate,b::Int,c::Int)
   P, Q = _ex3(p), _ex3(q)
   P0 = (Q[b] - P[b])*(Lc.x - P[c]) - (Q[c] - P[c])*(Lb.x - P[b])
   Pk = ntuple(k -> (Q[b] - P[b])*Lc.d[k] - (Q[c] - P[c])*Lb.d[k], 4)
@@ -248,11 +248,11 @@ _normal(P1,P2,P3) = (U = P2 .- P1; V = P3 .- P1;
   (U[2]*V[3]-U[3]*V[2], U[3]*V[1]-U[1]*V[3], U[1]*V[2]-U[2]*V[1]))
 
 """
-    vertex_side(p1, p2, p3, X::NTuple{3,PC}) -> ±1
+    vertex_side(p1, p2, p3, X::NTuple{3,PerturbedCoordinate}) -> ±1
 
 Sign of `N ⋅ (X - p1)`, `N = (p2 - p1) × (p3 - p1)`, for a perturbed point `X`.
 """
-function vertex_side(p1,p2,p3,X::NTuple{3,PC})
+function vertex_side(p1,p2,p3,X::NTuple{3,PerturbedCoordinate})
   P1 = _ex3(p1); N = _normal(P1,_ex3(p2),_ex3(p3))
   P0 = sum(N[i]*(X[i].x - P1[i]) for i in 1:3)
   Pk = ntuple(k -> sum(N[i]*X[i].d[k] for i in 1:3), 4)
@@ -262,12 +262,12 @@ function vertex_side(p1,p2,p3,X::NTuple{3,PC})
 end
 
 """
-    compare_line_crossings(t1, t2, a, L::NTuple{3,PC}) -> ±1
+    compare_line_crossings(t1, t2, a, L::NTuple{3,PerturbedCoordinate}) -> ±1
 
 `sign(X_a(t1) - X_a(t2))` for the line `{x_b = L_b, x_c = L_c}` (perturbed coordinates;
 `L_a` is ignored) and the planes of the triangles `t1`, `t2`.
 """
-function compare_line_crossings(t1,t2,a::Int,L::NTuple{3,PC})
+function compare_line_crossings(t1,t2,a::Int,L::NTuple{3,PerturbedCoordinate})
   b, c = mod1(a+1,3), mod1(a+2,3)
   # X_a(t) = p1_a - [N_b (L_b - p1_b) + N_c (L_c - p1_c)] / N_a
   function coeffs(t)
@@ -282,26 +282,26 @@ function compare_line_crossings(t1,t2,a::Int,L::NTuple{3,PC})
 end
 
 # Background-coordinate form of the general method (exponents `ex`)
-pcs(l,ex) = ntuple(i -> PC(l[i],ex[i]), 3)
+perturbed_coordinates(l,ex) = ntuple(i -> PerturbedCoordinate(l[i],ex[i]), 3)
 
 """
-    crossing_above(P, a, L::NTuple{3,PC}, xa::PC) -> Bool
+    crossing_above(P, a, L::NTuple{3,PerturbedCoordinate}, xa::PerturbedCoordinate) -> Bool
 
 Is the crossing of the line `{x_b = L_b, x_c = L_c}` (parallel to axis `a`) with the plane of
 triangle `P` above `x_a = xa`? (`N_a ≠ 0` for a pierced triangle.)
 """
-function crossing_above(P,a::Int,L::NTuple{3,PC},xa::PC)
+function crossing_above(P,a::Int,L::NTuple{3,PerturbedCoordinate},xa::PerturbedCoordinate)
   X = ntuple(i -> i == a ? xa : L[i], 3)
   # N⋅(X - p1) = N_a (xa - X_a(t)) along the line
   return -vertex_side(P...,X)*normal_sign(P...,a) > 0
 end
 
 """
-    line_pierces(P, a, L::NTuple{3,PC}) -> Bool
+    line_pierces(P, a, L::NTuple{3,PerturbedCoordinate}) -> Bool
 
 Does the perturbed line `{x_b = L_b, x_c = L_c}` (parallel to axis `a`) pierce triangle `P`?
 """
-function line_pierces(P,a::Int,L::NTuple{3,PC})
+function line_pierces(P,a::Int,L::NTuple{3,PerturbedCoordinate})
   b, c = mod1(a+1,3), mod1(a+2,3)
   s1 = line_side(P[1],P[2],L[b],L[c],b,c)
   s2 = line_side(P[2],P[3],L[b],L[c],b,c)

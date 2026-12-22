@@ -74,7 +74,7 @@ print_diagnostics(r::DiagnosticsReport) = print_diagnostics(stdout,r)
 
 # Background cells adjacent to face (a,F)
 function face_cells(bg::CartesianBG,a,F)
-  [cell_id(bg,setindex(F,a,F[a]-o)) for o in (0,1) if 0 <= F[a]-o < bg.n[a]]
+  [cell_id(bg,set_axis(F,a,F[a]-o)) for o in (0,1) if 0 <= F[a]-o < bg.n[a]]
 end
 
 """

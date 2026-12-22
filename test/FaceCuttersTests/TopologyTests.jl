@@ -15,12 +15,12 @@ end
 @testset "Hashed topology == Gridap topology" begin
   rng = MersenneTwister(1)
   C = Point(0.5,0.5,0.5)
-  cube = FaceCutters.box_surface(Point(0.3,0.3,0.3),Point(0.7,0.7,0.7))
+  cube = box_surface(Point(0.3,0.3,0.3),Point(0.7,0.7,0.7))
   for it in 1:10
-    S = FaceCutters.rotate(cube,VectorValue(randn(rng,3)...),2π*rand(rng);center=C)
+    S = rotate(cube,VectorValue(randn(rng,3)...),2π*rand(rng);center=C)
     @test compare_topologies(S,CartesianDiscreteModel((0,1,0,1,0,1),(4,4,4)))
   end
-  @test compare_topologies(FaceCutters.box_surface(Point(0.25,0.25,0.25),Point(0.75,0.75,0.75)),
+  @test compare_topologies(box_surface(Point(0.25,0.25,0.25),Point(0.75,0.75,0.75)),
                            CartesianDiscreteModel((0,1,0,1,0,1),(4,4,4)))
   for name in (:rabbit,:eiffel)
     S = load_stl(name)

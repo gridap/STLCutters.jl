@@ -30,9 +30,9 @@
 # merges across them along shared faces, so the void ends up in the right component.
 #
 
-const Support = Tuple{Int,Float64}   # (a, x): background plane {x_a = x}; (0, t): triangle t
-const SPolytope = Tuple{Vector{Vector{Int32}},Int8,Vector{Support}} # polytope + face supports
-const Plane = Tuple{Int,Float64}     # {x_a = x}
+const FaceSupport = Tuple{Int,Float64}   # (a, x): background plane {x_a = x}; (0, t): triangle t
+const SupportedPolytope = Tuple{Vector{Vector{Int32}},Int8,Vector{FaceSupport}} # polytope + face supports
+const GridPlane = Tuple{Int,Float64}     # {x_a = x}
 
 """
     face_cut_genus_free(bgmodel, S; merge_tol=0, collapse_tol=0, max_iters=16, patience=3,
@@ -64,15 +64,15 @@ function cut_cells_genus_free(bg::CartesianBG,S::TriSurface;merge_tol=0.0,collap
   cc, cell_polys, cell_label = cut(bg)
   coords = cc.coords
   best = admissible(cc) ? (count_genus(cell_polys), (cc, cell_polys, cell_label, coords)) : nothing
-  protect = Dict{Int,Set{Plane}}() # coarse cell -> planes kept inside it (genus)
-  extra = Set{Plane}()             # planes through ambiguous voids (never kept)
+  protect = Dict{Int,Set{GridPlane}}() # coarse cell -> planes kept inside it (genus)
+  extra = Set{GridPlane}()             # planes through ambiguous voids (never kept)
   stalled = 0
   for it in 1:max_iters
     gcells = [cid for cid in eachindex(cell_polys) if !isnothing(cell_polys[cid]) && any(has_genus,cell_polys[cid])]
     (isempty(gcells) && admissible(cc)) && break
     added = false
     for cid in gcells
-      taken = get!(protect,cid,Set{Plane}())
+      taken = get!(protect,cid,Set{GridPlane}())
       for p in cell_polys[cid]
         has_genus(p) || continue
         new = choose_planes(bg,cc,cid,p,coords,taken)
@@ -85,9 +85,9 @@ function cut_cells_genus_free(bg::CartesianBG,S::TriSurface;merge_tol=0.0,collap
       end
     end
     added || break # no new candidate plane
-    fbg = refine(bg,union(extra,values(protect)...))
+    fbg = refine_background(bg,union(extra,values(protect)...))
     cc, fpolys, flabel = cut(fbg)
-    cell_polys, cell_label, coords = coarsen(bg,fbg,cc,fpolys,flabel,protect;minimal)
+    cell_polys, cell_label, coords = coarsen_polytopes(bg,fbg,cc,fpolys,flabel,protect;minimal)
     # Keep the best admissible state; stop when the genus does not decrease.
     admissible(cc) || continue
     g = count_genus(cell_polys)
@@ -102,7 +102,7 @@ function cut_cells_genus_free(bg::CartesianBG,S::TriSurface;merge_tol=0.0,collap
   return best[2]
 end
 
-function refine(bg::CartesianBG,planes)
+function refine_background(bg::CartesianBG,planes)
   X = ntuple(3) do a
     sort!(unique!(vcat(bg.X[a],[x for (b,x) in planes if b == a])))
   end
@@ -118,9 +118,9 @@ function choose_planes(bg::CartesianBG,cc::CutComplex,cid,p,coords,taken)
   I = Tuple(CartesianIndices(bg.n)[cid]) .- 1
   lo = ntuple(a -> bg.X[a][I[a]+1], 3); hi = ntuple(a -> bg.X[a][I[a]+2], 3)
   inside(a,x) = lo[a] < x < hi[a]
-  new = Plane[]
+  new = GridPlane[]
   for ((a,F),βs) in cc.aux_lines
-    b = cyc(a)[1]
+    b = in_plane_axes(a)[1]
     x = vertex_coords(cc.bg,F)               # a point of the (fine) face
     all(k -> k == b || lo[k] <= x[k] <= hi[k], 1:3) || continue
     xs = [Float64(β.x) for β in βs]          # the planes {x_b = β₀} (candidates)
@@ -139,7 +139,7 @@ end
 # between the background planes of the (fine) background `fbg`.
 function void_planes(S::TriSurface,ts,fbg::CartesianBG)
   X = [S.X[v] for t in ts for v in S.tri[t]]
-  planes = Plane[]
+  planes = GridPlane[]
   for a in 1:3
     β = (minimum(x -> x[a], X) + maximum(x -> x[a], X))/2
     β ∉ fbg.X[a] && push!(planes,(a,β))
@@ -152,7 +152,7 @@ end
 # background planes (a,i), 1D entities ((1,e,0) surface edge, (2,a,l) background line,
 # (3,f,k) auxiliary line) and surface triangles.
 
-struct VertexIncidences
+struct CutVertexIncidences
   planes    :: Vector{Vector{Tuple{Int,Int}}}
   lines     :: Vector{Vector{NTuple{3,Int}}}
   triangles :: Vector{Vector{Int32}}
@@ -165,12 +165,12 @@ function decode_face_id(bg::CartesianBG,fid)
 end
 
 function decode_line_id(bg::CartesianBG,a,l)
-  b, c = cyc(a)
+  b, c = in_plane_axes(a)
   r = l - 1
   return b => r % (bg.n[b]+1), c => r ÷ (bg.n[b]+1)
 end
 
-function VertexIncidences(cc::CutComplex)
+function CutVertexIncidences(cc::CutComplex)
   bg, S = cc.bg, cc.S
   nv = length(cc.coords); nbg = prod(bg.n .+ 1)
   planes = [Tuple{Int,Int}[] for _ in 1:nv]
@@ -197,8 +197,8 @@ function VertexIncidences(cc::CutComplex)
       planes[vid] = [(b,ib),(c,ic)]; lines[vid] = [(2,a,l)]; tris[vid] = [t]
     elseif kind == 4  # endpoint s of auxiliary line k of face f (on the edge along b)
       fid, k, s = key[2], key[3], key[4]
-      a, F = decode_face_id(bg,fid); b, c = cyc(a)
-      E = setindex(F,c,F[c]+s)
+      a, F = decode_face_id(bg,fid); b, c = in_plane_axes(a)
+      E = set_axis(F,c,F[c]+s)
       planes[vid] = [(a,F[a]),(c,E[c])]; lines[vid] = [(2,b,line_id(bg,b,E)),(3,fid,k)]
     elseif kind == 5  # auxiliary line k of face f ∩ triangle t
       t, fid, k = key[2], key[3], key[4]
@@ -206,12 +206,12 @@ function VertexIncidences(cc::CutComplex)
       planes[vid] = [(a,F[a])]; lines[vid] = [(3,fid,k)]; tris[vid] = [t]
     end
   end
-  return VertexIncidences(planes,lines,tris)
+  return CutVertexIncidences(planes,lines,tris)
 end
 
 # Support of a face: the background plane of all its vertices, else their common triangle;
 # otherwise (possible after a vertex collapse) "unknown" (-1,0): the face is never merged.
-function face_support(vi::VertexIncidences,bg::CartesianBG,f)
+function face_support(vi::CutVertexIncidences,bg::CartesianBG,f)
   P = reduce(intersect,(vi.planes[v] for v in f))
   isempty(P) || return (first(P)[1], bg.X[first(P)[1]][first(P)[2]+1])
   T = reduce(intersect,(vi.triangles[v] for v in f))
@@ -221,7 +221,7 @@ end
 
 function with_supports(vi,bg,p)
   fs, io = p
-  sp = Support[face_support(vi,bg,f) for f in fs]
+  sp = FaceSupport[face_support(vi,bg,f) for f in fs]
   return (fs,io,sp)
 end
 
@@ -229,19 +229,19 @@ end
 # Coarsening
 
 """
-    coarsen(bg, fbg, cc, fpolys, flabel, protect; minimal=true) -> (cell_polys, cell_label, coords)
+    coarsen_polytopes(bg, fbg, cc, fpolys, flabel, protect; minimal=true) -> (cell_polys, cell_label, coords)
 
 Coarsens the cut of the refined background `fbg` back to `bg` with the operations (i)-(iii)
 (see the header), keeping (an inclusion-minimal subset of) the planes `protect[cid]` inside
 the coarse cells `cid`. Returns core polytopes `(faces, label)` with the vertices of `bg`
 first (Gridap numbering).
 """
-function coarsen(bg::CartesianBG,fbg::CartesianBG,cc::CutComplex,fpolys,flabel,protect;minimal=true)
-  vi = VertexIncidences(cc)
+function coarsen_polytopes(bg::CartesianBG,fbg::CartesianBG,cc::CutComplex,fpolys,flabel,protect;minimal=true)
+  vi = CutVertexIncidences(cc)
   # Fine cell -> coarse cell
   slab(a,s) = searchsortedlast(bg.X[a],fbg.X[a][s+1]) - 1
   ncoarse = prod(bg.n)
-  groups = [SPolytope[] for _ in 1:ncoarse]
+  groups = [SupportedPolytope[] for _ in 1:ncoarse]
   for k in 0:fbg.n[3]-1, j in 0:fbg.n[2]-1, i in 0:fbg.n[1]-1
     J = (i,j,k); fid = cell_id(fbg,J)
     cid = cell_id(bg,(slab(1,i),slab(2,j),slab(3,k)))
@@ -254,10 +254,10 @@ function coarsen(bg::CartesianBG,fbg::CartesianBG,cc::CutComplex,fpolys,flabel,p
 
   # (i) Union of face-adjacent polytopes of the same coarse cell and label, except across
   #     the protected planes of that cell.
-  polys = SPolytope[]; owner = Int[]
+  polys = SupportedPolytope[]; owner = Int[]
   for cid in 1:ncoarse
     ps = groups[cid]
-    keep = get(protect,cid,Set{Plane}())
+    keep = get(protect,cid,Set{GridPlane}())
     minimal && (keep = minimal_protection(ps,keep))
     for comp in face_adjacent_classes(ps,keep)
       push!(polys,union_polytopes(ps[comp])); push!(owner,cid)
@@ -315,7 +315,7 @@ function coarsen(bg::CartesianBG,fbg::CartesianBG,cc::CutComplex,fpolys,flabel,p
 end
 
 """
-    minimal_protection(ps, planes) -> Set{Plane}
+    minimal_protection(ps, planes) -> Set{GridPlane}
 
 An inclusion-minimal subset of `planes` such that the unions (i) of the polytopes `ps` of a
 coarse cell have genus 0 (if `planes` achieves it). Greedy: a plane is dropped if the cell
@@ -344,7 +344,7 @@ fine_index(bg,fbg,J) = ntuple(a -> searchsortedfirst(fbg.X[a],bg.X[a][J[a]+1]) -
 
 # A hexahedral cell with its face supports (faces outward, CCW seen from outside)
 function hex_polytope(bg::CartesianBG,I,label)
-  faces = Vector{Int32}[]; supp = Support[]
+  faces = Vector{Int32}[]; supp = FaceSupport[]
   for (a,F,side) in cell_faces(I)
     f = Int32[vertex_id(bg,J) for J in face_corners(a,F)]
     push!(faces, side < 0 ? f : reverse(f)); push!(supp,(a,bg.X[a][F[a]+1]))
@@ -386,7 +386,7 @@ function try_union_polytopes(ps)
   for p in ps, f in p[1]
     keys[_canon(f)] = get(keys,_canon(f),0) + 1
   end
-  faces = Vector{Int32}[]; supp = Support[]
+  faces = Vector{Int32}[]; supp = FaceSupport[]
   for p in ps, (f,s) in zip(p[1],p[3])
     haskey(keys,_canon(reverse(f))) && continue
     push!(faces,f); push!(supp,s)
@@ -411,13 +411,13 @@ function merge_two_faces(f,g)
     next[u] = w
   end
   isempty(next) && return nothing
-  v0 = first(keys(next)); cyc = Int32[v0]; v = next[v0]
+  v0 = first(keys(next)); in_plane_axes = Int32[v0]; v = next[v0]
   while v != v0
-    push!(cyc,v); v = next[v]
-    length(cyc) > length(next) && return nothing
+    push!(in_plane_axes,v); v = next[v]
+    length(in_plane_axes) > length(next) && return nothing
   end
-  length(cyc) == length(next) || return nothing # several cycles (a hole)
-  return cyc
+  length(in_plane_axes) == length(next) || return nothing # several cycles (a hole)
+  return in_plane_axes
 end
 
 function merge_coplanar_faces!(polys)
@@ -428,7 +428,7 @@ function merge_coplanar_faces!(polys)
   end
   # Groups (cell, neighbour, support) are disjoint, so replacing the faces of one group does
   # not affect the others.
-  groups = Dict{Tuple{Int,Int,Support},Vector{Vector{Int32}}}()
+  groups = Dict{Tuple{Int,Int,FaceSupport},Vector{Vector{Int32}}}()
   for (i,p) in enumerate(polys), (f,s) in zip(p[1],p[3])
     s[1] < 0 && continue                     # unknown support: never merged
     j = get(where,_canon(reverse(f)),0)
@@ -469,7 +469,7 @@ end
 # symbolically: the three vertices lie on a common 1D entity (surface edge, background line
 # or auxiliary line). A degree-2 vertex with non-collinear neighbours is a corner between two
 # coplanar faces (e.g. along the trace of a plane kept by a neighbouring cell) and is kept.
-function remove_collinear_vertices!(polys,vi::VertexIncidences,protected)
+function remove_collinear_vertices!(polys,vi::CutVertexIncidences,protected)
   nbrs = Dict{Int32,Set{Int32}}()   # neighbours over all polytopes (union)
   deg2 = Dict{Int32,Bool}()
   for (fs,_,_) in polys, f in fs, v in f

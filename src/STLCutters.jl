@@ -29,7 +29,9 @@ using Gridap.ReferenceFEs: signed_volume
 using Gridap.ReferenceFEs: signed_area
 using Gridap.ReferenceFEs: PolytopalQuadrature
 using Gridap.ReferenceFEs: simplex_polytope
-using Gridap.Geometry: PolytopalDiscreteModel
+using Gridap.Geometry: PolytopalDiscreteModel, PolytopalGridTopology, PolytopalGrid
+using Gridap.Geometry: generate_cells_around
+using Gridap.ReferenceFEs: polyhedron_from_faces
 using Gridap.Arrays: length_to_ptrs!
 using GridapEmbedded.Interfaces: ImmersedDiscreteModel, ImmersedFaceData, SubFaceData
 using Gridap.ReferenceFEs: get_metadata
@@ -141,8 +143,17 @@ include("SubTriangulations/InOut.jl")
 include("Quadratures.jl")
 include("ImmersedCuts.jl")
 include("Embedded.jl")
-include("FaceCutters/FaceCutters.jl")
-using .FaceCutters: FaceCutter
+
+# The conforming cut as a polytopal model
+include("FaceCutters/ExactPredicates.jl")
+include("FaceCutters/TriSurfaces.jl")
+include("FaceCutters/CutComplexes.jl")
+include("FaceCutters/FaceSubdivisions.jl")
+include("FaceCutters/CellPolytopes.jl")
+include("FaceCutters/FaceCutter.jl")
+include("FaceCutters/Diagnostics.jl")
+include("FaceCutters/GenusRemoval.jl")
+
 include("Distributed.jl")
 
 end # module

@@ -30,17 +30,17 @@ end
 
 @testset "Genus removal" begin
   C = Point(0.5,0.5,0.5)
-  cube = FaceCutters.box_surface(Point(0.3,0.3,0.3),Point(0.7,0.7,0.7))
+  cube = box_surface(Point(0.3,0.3,0.3),Point(0.7,0.7,0.7))
   unitbg(n) = CartesianDiscreteModel((0,1,0,1,0,1),(n,n,n))
-  genus_case(FaceCutters.rotate(cube,VectorValue(1.0,2.0,3.0),0.4;center=C),unitbg(4);name="rotated cube n=4")
-  genus_case(FaceCutters.icosphere(2;center=C+VectorValue(0.013,0.021,0.034),radius=0.3),unitbg(5);name="sphere (no genus)")
+  genus_case(rotate(cube,VectorValue(1.0,2.0,3.0),0.4;center=C),unitbg(4);name="rotated cube n=4")
+  genus_case(icosphere(2;center=C+VectorValue(0.013,0.021,0.034),radius=0.3),unitbg(5);name="sphere (no genus)")
   # Known limitation: genus created by an exact tangency (sphere pole exactly on a background
   # plane) is a tunnel of size O(ε³), which promoted planes (perturbed by ε^b) cannot cut.
-  genus_case(FaceCutters.icosphere(2;center=C,radius=0.3),unitbg(5);name="centred sphere (tangency)",expect_free=false)
+  genus_case(icosphere(2;center=C,radius=0.3),unitbg(5);name="centred sphere (tangency)",expect_free=false)
   rng = MersenneTwister(0)
   for it in 1:10
-    S = FaceCutters.torus(12,6;R=0.3,r=0.1,center=C)
-    S = FaceCutters.rotate(S,VectorValue(randn(rng,3)...),2π*rand(rng);center=C)
+    S = torus(12,6;R=0.3,r=0.1,center=C)
+    S = rotate(S,VectorValue(randn(rng,3)...),2π*rand(rng);center=C)
     genus_case(S,unitbg(rand(rng,2:6));name="random torus $it")
   end
   # statue (8,16,4): refinement puts the statue's cavity (a 4-triangle void) in a fine cell
