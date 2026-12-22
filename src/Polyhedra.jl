@@ -130,8 +130,7 @@ end
 function split(p::Polyhedron,Π,side=:both;invert=false)
   @assert side ∈ (:both,:left,:right)
   distances = get_plane_distances(get_metadata(p),Π)
-  _sign = invert ? (-) : (+)
-  distances = lazy_map(_sign,distances)
+  distances = invert ? -distances : distances
   smin = Inf
   smax = -Inf
   for v in 1:num_vertices(p)
@@ -148,32 +147,27 @@ function split(p::Polyhedron,Π,side=:both;invert=false)
     end
     return p,nothing
   end
+  ≶ = side ∈ (:both,:left) ? (≥) : (<)
+  cut_edges = find_cut_edges(p,distances,≶)
   new_vertices = empty( get_vertex_coordinates(p) )
   in_graph = _copy(get_graph(p))
   if side == :both
     out_graph = _copy(get_graph(p))
   end
-  ≶ = side ∈ (:both,:left) ? (≥) : (<)
-  data = copy( get_metadata(p) )
+  data = copy_with_room( get_metadata(p), length(cut_edges) )
   D = num_dims(p)
-  for v in 1:num_vertices(p)
-    isactive(p,v) || continue
-    distances[v] ≶ 0 && continue
-    for (i,vneig) in enumerate( get_graph(p)[v] )
-      vneig ∉ (UNSET,OPEN) || continue
-      distances[vneig] ≶ 0 || continue
-      vertex = compute_intersection(p[v],distances[v],p[vneig],distances[vneig])
-      push!( new_vertices, vertex )
-      add_vertex!(data,v,vneig,Π)
-      push!( in_graph, fill(UNSET,D) )
-      in_graph[v][i] = num_vertices(p) + length(new_vertices)
-      in_graph[end][1] = v
-      if side == :both
-        push!( out_graph, fill(UNSET,D) )
-        ineig = findfirst( isequal(v), get_graph(p)[vneig] )
-        out_graph[vneig][ineig] = num_vertices(p) + length(new_vertices)
-        out_graph[end][1] = vneig
-      end
+  for (v,i,vneig) in cut_edges
+    vertex = compute_intersection(p[v],distances[v],p[vneig],distances[vneig])
+    push!( new_vertices, vertex )
+    add_vertex!(data,v,vneig,Π)
+    push!( in_graph, fill(UNSET,D) )
+    in_graph[v][i] = num_vertices(p) + length(new_vertices)
+    in_graph[end][1] = v
+    if side == :both
+      push!( out_graph, fill(UNSET,D) )
+      ineig = findfirst( isequal(v), get_graph(p)[vneig] )
+      out_graph[vneig][ineig] = num_vertices(p) + length(new_vertices)
+      out_graph[end][1] = vneig
     end
   end
   if side == :both
@@ -185,6 +179,27 @@ function split(p::Polyhedron,Π,side=:both;invert=false)
   p⁻ = side ≠ :right ? p_in : p_out
   p⁺ = side ≠ :right ? p_out : p_in
   p⁻,p⁺
+end
+
+"""
+    find_cut_edges(p::Polyhedron,distances,≶) -> Vector of (v,i,vneig)
+
+  The edges of `p` crossed by a plane, given the `distances` of the vertices to it: `v` is
+  on the side that is kept (`!(distances[v] ≶ 0)`), its `i`-th neighbour `vneig` on the
+  side that is removed. A new vertex is created on each of them.
+"""
+function find_cut_edges(p::Polyhedron,distances,(≶)::Function)
+  cut_edges = Tuple{Int32,Int32,Int32}[]
+  for v in 1:num_vertices(p)
+    isactive(p,v) || continue
+    distances[v] ≶ 0 && continue
+    for (i,vneig) in enumerate( get_graph(p)[v] )
+      vneig ∉ (UNSET,OPEN) || continue
+      distances[vneig] ≶ 0 || continue
+      push!(cut_edges,(v,i,vneig))
+    end
+  end
+  cut_edges
 end
 
 """
@@ -308,17 +323,81 @@ function simplexify_cell_boundary(P::Polyhedron,p::Polytope)
   simplexify_cell_boundary(P,num_facets(p))
 end
 
+"""
+    foreach_face(f,poly::Polyhedron)
+
+  Call `f(face)` for every closed face of `poly`, where `face` lists the vertices around
+  it. The vector is reused from one face to the next: copy it to keep it.
+
+  The faces are the orbits of the rotation system stored in the graph of `poly`: after the
+  edge `(a,b)` comes the edge from `b` to the neighbour of `b` that follows `a`. Each face
+  is visited once, starting at its first vertex in the numbering of `poly` (so in the order
+  of `simplexify_surface`). Faces interrupted by an open or unset edge are skipped.
+"""
+function foreach_face(f,poly::Polyhedron)
+  graph = get_graph(poly)
+  # the edge leaving `v` towards its `i`-th neighbour has the id `first_edge[v]+i`
+  first_edge = zeros(Int,num_vertices(poly)+1)
+  for v in 1:num_vertices(poly)
+    first_edge[v+1] = first_edge[v] + length(graph[v])
+  end
+  visited = falses(first_edge[end])
+  face = Int32[]
+  for v in 1:num_vertices(poly)
+    isactive(poly,v) || continue
+    for i in eachindex(graph[v])
+      !visited[first_edge[v]+i] || continue
+      visited[first_edge[v]+i] = true
+      empty!(face)
+      push!(face,v)
+      vcurrent, vnext = v, graph[v][i]
+      while vnext ∉ (v,OPEN,UNSET)
+        push!(face,vnext)
+        inext = findfirst(isequal(vcurrent),graph[vnext])
+        inext = ( inext % length(graph[vnext]) ) + 1
+        visited[first_edge[vnext]+inext] = true
+        vcurrent, vnext = vnext, graph[vnext][inext]
+      end
+      vnext == v && f(face)
+    end
+  end
+end
+
+"""
+    common_planes!(planes,a,b,c)
+
+  Fill `planes` with the entries common to the lists `a`, `b` and `c`, each once, in the
+  order of `a` (as `intersect(a,b,c)`, for short lists and without allocating).
+"""
+function common_planes!(planes,a,b,c)
+  empty!(planes)
+  for Π in a
+    if Π ∈ b && Π ∈ c && Π ∉ planes
+      push!(planes,Π)
+    end
+  end
+  planes
+end
+
 function simplexify_cell_boundary(p::Polyhedron,nf::Integer)
-  X,T = simplexify_surface(p)
   v_to_planes = p.metadata.vertex_to_planes
-  T_to_planes = lazy_map(Broadcasting(Reindex(v_to_planes)),T)
-  c_to_planes = map(i->reduce(intersect,i),T_to_planes)
-  c_to_plane = map(first,c_to_planes)
-  c_to_facet = map(abs,c_to_plane)
-  mask_one = lazy_map(==(1)∘length,c_to_planes)
-  mask_bg = lazy_map( i-> -nf ≤ i < 0, c_to_plane )
-  mask = map(&,mask_one,mask_bg)
-  X,T[mask],c_to_facet[mask]
+  is_cell_facet(Π) = -nf ≤ Π < 0
+  T = Vector{Int32}[]
+  t_to_facet = eltype(eltype(v_to_planes))[]
+  planes = eltype(v_to_planes)()
+  foreach_face(p) do face
+    v1 = face[1]
+    for k in 2:length(face)-1
+      v2, v3 = face[k], face[k+1]
+      common_planes!(planes,v_to_planes[v1],v_to_planes[v2],v_to_planes[v3])
+      Π = first(planes)
+      if length(planes) == 1 && is_cell_facet(Π)
+        push!(T,Int32[v1,v2,v3])
+        push!(t_to_facet,abs(Π))
+      end
+    end
+  end
+  get_vertex_coordinates(p),T,t_to_facet
 end
 
 function simplexify_cell_boundary(
@@ -625,6 +704,25 @@ function Base.copy(data::PolyhedronData)
   v_to_pv = copy(data.vertex_to_parent_vertex)
   v_to_pe = copy(data.vertex_to_parent_edge)
   Π_to_v_to_dist = _copy(data.plane_to_vertex_to_distances)
+  Π_to_ref_Π = copy(data.plane_to_ref_plane)
+  Π_to_id = copy(data.plane_to_ids)
+  args = v_to_Π, v_to_of, v_to_pv, v_to_pe, Π_to_v_to_dist, Π_to_ref_Π, Π_to_id
+  PolyhedronData(args...)
+end
+
+"""
+    copy_with_room(data::PolyhedronData,n::Integer)
+
+  A copy of `data` (as `copy(data)`) whose per-vertex arrays can take `n` more vertices
+  without being reallocated.
+"""
+function copy_with_room(data::PolyhedronData,n::Integer)
+  with_room(a) = append!( sizehint!(empty(a),length(a)+n), a )
+  v_to_Π = with_room(data.vertex_to_planes)
+  v_to_of = with_room(data.vertex_to_original_faces)
+  v_to_pv = with_room(data.vertex_to_parent_vertex)
+  v_to_pe = with_room(data.vertex_to_parent_edge)
+  Π_to_v_to_dist = map(with_room,data.plane_to_vertex_to_distances)
   Π_to_ref_Π = copy(data.plane_to_ref_plane)
   Π_to_id = copy(data.plane_to_ids)
   args = v_to_Π, v_to_of, v_to_pv, v_to_pe, Π_to_v_to_dist, Π_to_ref_Π, Π_to_id

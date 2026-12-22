@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The cut is about twice as fast and allocates about half the memory, with identical results: plain loops instead of lazy arrays in the cell kernel, `split` in two phases (the cut edges first, then the new vertices, with the arrays sized once), and one walk over the faces of a polyhedron (`foreach_face`) for the boundary of the cut cells.
+- Loading an STL groups the vertices in one pass (up to 1.5 times faster on large files).
 - Julia 1.10 (LTS) is now the minimum supported version.
 - The Stokes example no longer has the `ENABLE_MKL` option, which installed `GridapPardiso` at run time (not compatible with Gridap ≥ 0.19).
 - `AlgebraicMultigrid`, `IterativeSolvers` and `MPI` are no longer dependencies of the package: they were only used by the tests and examples, and are now test dependencies. The MPI tests run in the environment of the tests.

@@ -1020,8 +1020,7 @@ function expand_planes(
   inout::AbstractVector,
   dist)
 
-  n_planes = length(planes)
-  lazy_map(displace,planes,Fill(dist,n_planes),inout)
+  [ displace(Π,dist,io) for (Π,io) in zip(planes,inout) ]
 end
 
 function _visualization_grid(face::Face)

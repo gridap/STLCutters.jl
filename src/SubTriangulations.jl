@@ -967,8 +967,8 @@ function filter_face_planes(
   facets::AbstractVector{<:Integer})
 
   Dc = num_dims(stl)
-  Πr = view(reflex_planes,lazy_map(i->i-get_offset(stl,Dc-1),reflex_faces))
-  Πf = view(facet_planes,lazy_map(i->i-get_offset(stl,Dc),facets))
+  Πr = view(reflex_planes,reflex_faces .- get_offset(stl,Dc-1))
+  Πf = view(facet_planes,facets .- get_offset(stl,Dc))
   lazy_append(Πr,Πf),lazy_append(reflex_faces,facets)
 end
 
@@ -1056,41 +1056,22 @@ function _find_n_cube_vertex(planes,p::Polytope)
 end
 
 function complete_facets_to_inoutcut!(facet_to_inoutcut,polys,inout,p::Polytope)
+  is_cell_facet(Π) = -num_facets(p) ≤ Π < 0
   facet_list = Int32[]
   for poly in polys
-    istouch = map( i -> falses(length(i)), get_graph(poly) )
     v_to_Π = poly.metadata.vertex_to_planes
-    for v in 1:num_vertices(poly)
-      isactive(poly,v) || continue
-      for i in 1:length(get_graph(poly)[v])
-        !istouch[v][i] || continue
-        istouch[v][i] = true
-        vcurrent = v
-        vnext = get_graph(poly)[v][i]
-        vnext ∉ (OPEN,UNSET) || continue
-        any( i -> -num_facets(p) ≤ i < 0, v_to_Π[v] ) || continue
-        empty!(facet_list)
-        append!( facet_list, v_to_Π[v] )
-        filter!( i -> -num_facets(p) ≤ i < 0, facet_list)
-        filter!( i -> i ∈ v_to_Π[vnext], facet_list )
-        while vnext != v
-          inext = findfirst( isequal(vcurrent), get_graph(poly)[vnext] )
-          inext = ( inext % length( get_graph(poly)[vnext] ) ) + 1
-          istouch[vnext][inext] = true
-          vcurrent = vnext
-          vnext = get_graph(poly)[vnext][inext]
-          vnext ∉ (OPEN,UNSET) || break
-          filter!( i -> i ∈ v_to_Π[vnext], facet_list )
-          !isempty(facet_list) || break
-          if vnext == v
-            f = abs( only( facet_list) )
-            if facet_to_inoutcut[f] == UNSET
-              facet_to_inoutcut[f] = inout
-            elseif facet_to_inoutcut[f] ≠ inout
-              facet_to_inoutcut[f] = FACE_CUT
-            end
-          end
-        end
+    foreach_face(poly) do face
+      copy!(facet_list,v_to_Π[first(face)])
+      filter!(is_cell_facet,facet_list)
+      for v in face
+        filter!(in(v_to_Π[v]),facet_list)
+      end
+      !isempty(facet_list) || return
+      f = abs( only(facet_list) )
+      if facet_to_inoutcut[f] == UNSET
+        facet_to_inoutcut[f] = inout
+      elseif facet_to_inoutcut[f] ≠ inout
+        facet_to_inoutcut[f] = FACE_CUT
       end
     end
   end

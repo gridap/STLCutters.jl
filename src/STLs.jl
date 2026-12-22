@@ -625,27 +625,23 @@ function _group_vertices(stl::Grid{Dc,D};atol) where {Dc,D}
   min_length = _compute_min_length(stl;atol)
   digits = -Int(floor(log10(min_length)))
   pmin, pmax = get_bounding_box(stl)
-  cells = NTuple{D,Int}[]
-  vertices = Int[]
-  m = CartesianIndices( tfill(2,Val{D}()) )
+  corners = CartesianIndices( tfill(2,Val{D}()) )
+  cell_to_group = Dict{NTuple{D,Int},Int}()
+  group_to_vertices = Vector{Int}[]
   for (iv,v) in enumerate(get_node_coordinates(stl))
     p = v-pmin
-    for i in m
+    for i in corners
       f = d -> i.I[d] == 1 ? floor(p[d];digits) : ceil(p[d];digits)
       c = ntuple( f, Val{D}() )
       c = Int.(round.(exp10(digits).*c)).+1
-      push!(cells,c)
-      push!(vertices,iv)
+      group = get!(cell_to_group,c) do
+        push!(group_to_vertices,Int[])
+        length(group_to_vertices)
+      end
+      push!(group_to_vertices[group],iv)
     end
   end
-  u = unique(cells)
-  dict = Dict( zip(u,1:length(u)) )
-  cells = map( i -> dict[i], cells )
-  cell_to_vertices = [ Int[] for _ in 1:maximum(cells) ]
-  for (cell,vertex) in zip(cells,vertices)
-    push!(cell_to_vertices[cell],vertex)
-  end
-  cell_to_vertices
+  group_to_vertices
 end
 
 function _compute_min_length(mesh::Grid;atol)
