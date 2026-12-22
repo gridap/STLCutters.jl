@@ -14,6 +14,10 @@
       * If `boundary=false`, it removes the vertices on the planes (zero distance)
       * If `boundary=nothing`, it preserves the vertices on the planes if the normal of the plane points inwards.
 """
+function clip(poly::Polyhedron,planes::PlaneList;kwargs...)
+  clip(poly,planes.ids;inout=planes.interior_is_negative,kwargs...)
+end
+
 function clip(poly::Polyhedron,Π;inside=true,inout=trues(length(Π)),boundary=nothing)
   p = poly
   for (i,Πi) in enumerate(Π)
@@ -143,6 +147,8 @@ end
   the list `planes`. If the distance is below `atol`, it sets the distance to
   zero.
 """
+compute_distances!(p::Polyhedron,planes::PlaneList) = compute_distances!(p,planes.planes,planes.ids)
+
 function compute_distances!(p::Polyhedron,Π,faces;atol=0)
   data = get_metadata(p)
   v_to_f = get_metadata(p).vertex_to_original_faces

@@ -160,3 +160,18 @@ function get_reflex_planes(stl::STL,Πf)
   end
   Π_r
 end
+
+"""
+    surface_plane(stl::STL,reflex_planes,facet_planes,id)
+
+  The plane of the face `id` of the surface (in its numbering over all dimensions): the
+  plane of a facet, or the bisector plane of an edge.
+"""
+function surface_plane(stl::STL,reflex_planes,facet_planes,id::Integer)
+  D = num_dims(stl)
+  if get_facedims(stl)[id] == D
+    facet_planes[id-get_offset(stl,D)]
+  else
+    reflex_planes[id-get_offset(stl,D-1)]
+  end
+end

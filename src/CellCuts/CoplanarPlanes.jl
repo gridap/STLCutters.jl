@@ -50,17 +50,8 @@ function relative_orientation(i,j,Πk,Πr,Πf,stl;atol)
   relative_orientation(Πi,Πj;atol)
 end
 
-function _get_plane(fi,Πk,Πr,Πf,stl)
-  D = num_dims(stl)
-  facedims = get_facedims(stl)
-  rf_offset = get_offset(stl,D-1)
-  f_offset = get_offset(stl,D)
-  if fi < 0
-    Πi = Πk[ abs(fi) ]
-  else
-    Πi = facedims[fi] == D ? Πf[fi-f_offset] : Πr[fi-rf_offset]
-  end
-  Πi
+function _get_plane(id,Πk::PlaneList,Πr,Πf,stl)
+  id < 0 ? get_plane(Πk,id) : surface_plane(stl,Πr,Πf,id)
 end
 
 function correct_plane_distances!(S,plane_to_qp_plane,stl;atol)
@@ -253,17 +244,11 @@ function correct_distances!(surf,Π_to_ref_Π,Π_to_faces)
 end
 
 function mark_inverted_planes!(Π_to_ref_Π,planes,Πr,Πf,stl;atol)
-  D = num_dims(stl)
-  facedims = get_facedims(stl)
-  rf_offset = get_offset(stl,D-1)
-  f_offset = get_offset(stl,D)
   for i in 1:length(Π_to_ref_Π)
     Π_to_ref_Π[i] ∉ (UNSET,i) || continue
     j = Π_to_ref_Π[i]
-    fi = planes[i]
-    fj = planes[j]
-    Πi = facedims[fi] == D ? Πf[fi-f_offset] : Πr[fi-rf_offset]
-    Πj = facedims[fj] == D ? Πf[fj-f_offset] : Πr[fj-rf_offset]
+    Πi = surface_plane(stl,Πr,Πf,planes[i])
+    Πj = surface_plane(stl,Πr,Πf,planes[j])
     if relative_orientation(Πi,Πj;atol) < 0
       Π_to_ref_Π[i] = -Π_to_ref_Π[i]
     end

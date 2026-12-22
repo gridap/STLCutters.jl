@@ -11,22 +11,22 @@ function compute_polyhedra!(caches,Γ0,stl,p,f_to_isempty,Πf,Πr,
    _faces = _get_cell_faces!(caches,stl,c_to_stlf,cell,f_to_isempty)
   facets,empty_facets,reflex_faces = _faces
 
-  Πk,Πk_ids,Πk_io = get_cell_planes(p,cell_coords)
-  Πk⁺,Πk⁺_ids,Πk⁺_io = expand_planes(Πk,Πk_io,atol), Πk_ids, Πk_io
-  Πk⁺_ids = Πk⁺_ids .+ Πk_ids[end]
-
-  Πkf,Πkf_ids = filter_face_planes(stl,Πr,reflex_faces,Πf,facets)
+  Πk = cell_plane_list(p,cell_coords)
+  Πk⁺ = expand(Πk,atol)
+  Πkf = surface_plane_list(stl,Πr,reflex_faces,Πf,facets)
 
   K = Polyhedron(p,cell_coords;metadata=clipping)
   Γk0 = restrict(Γ0,stl,c_to_stlf[cell])
 
-  compute_distances!(Γk0,lazy_append(Πk,Πkf),lazy_append(Πk_ids,Πkf_ids))
-  compute_distances!(K,lazy_append(Πk,Πkf),lazy_append(Πk_ids,Πkf_ids))
+  for poly in (Γk0,K)
+    compute_distances!(poly,Πk)
+    compute_distances!(poly,Πkf)
+  end
 
   _merge_coplanar_planes!(Γk0,K,stl,Πk,Πr,Πf;atol)
 
-  compute_distances!(Γk0,Πk⁺,Πk⁺_ids)
-  Γk = clip(Γk0,Πk⁺_ids,inout=Πk⁺_io,boundary=true)
+  compute_distances!(Γk0,Πk⁺)
+  Γk = clip(Γk0,Πk⁺,boundary=true)
 
   if isnothing(Γk)
     return nothing,nothing,nothing
@@ -39,8 +39,8 @@ function compute_polyhedra!(caches,Γ0,stl,p,f_to_isempty,Πf,Πr,
 
   merge_coplanar_planes!(Γk0,K,stl,Πr,Πf;atol)
 
-  compute_distances!(Γk0,Πk⁺,Πk⁺_ids)
-  Γk = clip(Γk0,Πk⁺_ids,inout=Πk⁺_io,boundary=true)
+  compute_distances!(Γk0,Πk⁺)
+  Γk = clip(Γk0,Πk⁺,boundary=true)
 
   if isnothing(Γk) || isempty(get_original_facets(Γk,stl))
     nothing,nothing,nothing
@@ -59,7 +59,7 @@ function compute_polyhedra!(caches,Γ0,stl,p,f_to_isempty,Πf,Πr,
       append!(Kn_out,k_out)
     end
 
-    Γk = clip(Γk0,Πk_ids,inout=Πk_io)
+    Γk = clip(Γk0,Πk)
 
     Kn_in,Kn_out,Γk
   end
@@ -370,6 +370,18 @@ function filter_face_planes(
   Πr = view(reflex_planes,reflex_faces .- get_offset(stl,Dc-1))
   Πf = view(facet_planes,facets .- get_offset(stl,Dc))
   lazy_append(Πr,Πf),lazy_append(reflex_faces,facets)
+end
+
+"""
+    surface_plane_list(stl,reflex_planes,reflex_faces,facet_planes,facets) -> PlaneList
+
+  The planes of the surface that cut a background cell: the bisector planes of the edges
+  `reflex_faces` and the planes of `facets`, both given by their face id in `stl`, which is
+  also the id of their plane.
+"""
+function surface_plane_list(stl::STL,reflex_planes,reflex_faces,facet_planes,facets)
+  planes,ids = filter_face_planes(stl,reflex_planes,reflex_faces,facet_planes,facets)
+  PlaneList(collect(Int32,ids),identity.(planes),fill(true,length(ids)))
 end
 
 function _clear_empty_facets!(facets::Vector,empty_facets::Vector)

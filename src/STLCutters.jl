@@ -103,6 +103,9 @@ include("Surfaces/SurfacePlanes.jl")
 # STL facets near each background cell
 include("CandidateSearch.jl")
 
+# The planes that cut polyhedra and their ids
+include("PlaneLists.jl")
+
 # Polyhedra: data, clipping by planes, simplexification
 include("Polyhedra/Polyhedra.jl")
 include("Polyhedra/PlaneData.jl")

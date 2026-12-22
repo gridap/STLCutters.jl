@@ -1,0 +1,81 @@
+# The planes that cut polyhedra, and the ids they are known by.
+#
+# A polyhedron does not store planes: it stores, for each plane *id*, the distances of its
+# vertices to that plane, and for each vertex the ids of the planes it lies on. The id says
+# where the plane comes from:
+#
+#   -1, …, -nf              the facets of the background cell (nf of them), `cell_facet_id`
+#   -(nf+1), …, -2nf        the same planes moved outwards by the tolerance, `expanded_id`
+#   below -2nf              auxiliary planes (the k-d tree splits)
+#   positive                a face of the surface in its numbering over all dimensions
+#                           (`get_offset(stl,d)` + index): its facets (their planes) and its
+#                           edges (the bisector, "reflex", plane of the two facets around)
+#
+# A `PlaneList` carries planes together with their ids, which is how the cell cut hands them
+# to the polyhedra (`compute_distances!`, `clip`).
+
+"""
+    struct PlaneList{P<:AbstractPlane}
+
+  Planes with the ids they are known by in the polyhedra, and the side each one keeps when
+  it is used to clip: `interior_is_negative[i]` says that what is kept (the interior of the
+  background cell, for its facets) lies on the negative side of plane `i`. Only `clip`
+  reads it; `split` keeps both sides.
+"""
+struct PlaneList{P<:AbstractPlane}
+  ids::Vector{Int32}
+  planes::Vector{P}
+  interior_is_negative::Vector{Bool}
+  function PlaneList(ids::Vector{Int32},planes::Vector{P},interior_is_negative::Vector{Bool}) where P<:AbstractPlane
+    @check length(ids) == length(planes) == length(interior_is_negative)
+    new{P}(ids,planes,interior_is_negative)
+  end
+end
+
+get_plane_ids(a::PlaneList) = a.ids
+
+num_planes(a::PlaneList) = length(a.ids)
+
+"Position of the plane with this `id` in the list (an error if it is not there)."
+function plane_index(a::PlaneList,id::Integer)
+  i = findfirst(isequal(id),a.ids)
+  @check !isnothing(i) "Plane $id is not in the list"
+  i
+end
+
+get_plane(a::PlaneList,id::Integer) = a.planes[plane_index(a,id)]
+
+# Ids of the planes of a background cell
+
+"Id of the plane of facet `f` of the background cell."
+cell_facet_id(f::Integer) = -f
+
+"Whether `id` is the plane of a facet of a background cell with `nf` facets."
+is_cell_facet(id::Integer,nf::Integer) = -nf ≤ id < 0
+
+"Facet of the background cell whose plane has this `id`."
+cell_facet(id::Integer) = -id
+
+"Id of the plane `id` of a cell with `nf` facets once moved outwards by the tolerance."
+expanded_id(id::Integer,nf::Integer) = id - nf
+
+"""
+    cell_plane_list(p::Polytope,coords) -> PlaneList
+
+  The planes of the facets of a background cell, with ids `cell_facet_id(f)`.
+"""
+function cell_plane_list(p::Polytope,coords)
+  planes,ids,interior_is_negative = get_cell_planes(p,coords)
+  PlaneList(collect(Int32,ids),identity.(planes),collect(Bool,interior_is_negative))
+end
+
+"""
+    expand(a::PlaneList,dist) -> PlaneList
+
+  The planes of a cell moved outwards by `dist`, with ids `expanded_id`.
+"""
+function expand(a::PlaneList,dist)
+  nf = num_planes(a)
+  planes = expand_planes(a.planes,a.interior_is_negative,dist)
+  PlaneList(Int32[expanded_id(id,nf) for id in a.ids],planes,a.interior_is_negative)
+end

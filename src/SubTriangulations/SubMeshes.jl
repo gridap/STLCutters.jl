@@ -247,8 +247,8 @@ function _get_cell_facets_to_iscut(Γk,p;surfacesource)
     v_to_Π = Γk.metadata.vertex_to_planes
     for v in 1:length(v_to_Π)
       for Π in v_to_Π[v]
-        if Π < 0 && 0 < abs(Π) ≤ num_facets(p)
-          f_to_iscut[ abs(Π) ] = true
+        if is_cell_facet(Π,num_facets(p))
+          f_to_iscut[ cell_facet(Π) ] = true
         end
       end
     end

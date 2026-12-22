@@ -121,13 +121,13 @@ end
 function _find_polytope_vertex(planes,p::Polytope)
   D = num_dims(p)
   n_facets = num_faces(p,D-1)
-  if count(Π -> -n_facets ≤ Π < 0 ,planes) == D
+  if count(Π -> is_cell_facet(Π,n_facets),planes) == D
     f_to_v = get_faces(p,D-1,0)
     v_to_f = get_faces(p,0,D-1)
     i = findfirst(Π -> Π < 0,planes)
-    f = -planes[i]
+    f = cell_facet(planes[i])
     for v in f_to_v[f]
-      if all(f->(-f) ∈ planes,v_to_f[v])
+      if all(f->cell_facet_id(f) ∈ planes,v_to_f[v])
         return v
       end
     end
@@ -138,12 +138,12 @@ end
 function _find_n_cube_vertex(planes,p::Polytope)
   @notimplementedif !is_n_cube(p)
   D = num_dims(p)
-  if count(Π -> -2*D ≤ Π < 0 , planes) == D
+  if count(Π -> is_cell_facet(Π,2*D),planes) == D
     i = 0
     node = 0
     for _ in 1:D
       i = findnext(Π -> Π < 0, planes,i+1)
-      f = -planes[i]
+      f = cell_facet(planes[i])
       d = D - ((f-1)>>1)
       ud = iseven(f)
       node |= ud<<(d-1)
@@ -156,18 +156,18 @@ function _find_n_cube_vertex(planes,p::Polytope)
 end
 
 function complete_facets_to_inoutcut!(facet_to_inoutcut,polys,inout,p::Polytope)
-  is_cell_facet(Π) = -num_facets(p) ≤ Π < 0
+  nf = num_facets(p)
   facet_list = Int32[]
   for poly in polys
     v_to_Π = poly.metadata.vertex_to_planes
     foreach_face(poly) do face
       copy!(facet_list,v_to_Π[first(face)])
-      filter!(is_cell_facet,facet_list)
+      filter!(Π->is_cell_facet(Π,nf),facet_list)
       for v in face
         filter!(in(v_to_Π[v]),facet_list)
       end
       !isempty(facet_list) || return
-      f = abs( only(facet_list) )
+      f = cell_facet( only(facet_list) )
       if facet_to_inoutcut[f] == UNSET
         facet_to_inoutcut[f] = inout
       elseif facet_to_inoutcut[f] ≠ inout

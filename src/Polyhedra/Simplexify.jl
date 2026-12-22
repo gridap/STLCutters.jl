@@ -181,7 +181,6 @@ end
 
 function simplexify_cell_boundary(p::Polyhedron,nf::Integer)
   v_to_planes = p.metadata.vertex_to_planes
-  is_cell_facet(Π) = -nf ≤ Π < 0
   T = Vector{Int32}[]
   t_to_facet = eltype(eltype(v_to_planes))[]
   planes = eltype(v_to_planes)()
@@ -191,9 +190,9 @@ function simplexify_cell_boundary(p::Polyhedron,nf::Integer)
       v2, v3 = face[k], face[k+1]
       common_planes!(planes,v_to_planes[v1],v_to_planes[v2],v_to_planes[v3])
       Π = first(planes)
-      if length(planes) == 1 && is_cell_facet(Π)
+      if length(planes) == 1 && is_cell_facet(Π,nf)
         push!(T,Int32[v1,v2,v3])
-        push!(t_to_facet,abs(Π))
+        push!(t_to_facet,cell_facet(Π))
       end
     end
   end
