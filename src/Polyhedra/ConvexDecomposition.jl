@@ -134,7 +134,8 @@ function reflex_faces(p::GeneralPolytope{3};tol=1e-10)
     # that direction leaves the half-space of f₁
     if orientation * ((normals[f1]×normals[f2])⋅d) > tol
       push!(faces,edge)
-      push!(planes,Plane(X[a],normalize(normals[f1]-normals[f2])))
+      Π1,Π2 = Plane(X[a],normals[f1]),Plane(X[a],normals[f2])
+      push!(planes,bisector_plane(Segment(X[a],X[b]),Π1,Π2))
     end
   end
   faces,planes
