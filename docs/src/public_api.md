@@ -13,6 +13,8 @@ CurrentModule = STLCutters
 STLCutters.cut
 subtriangulate
 STLCutter
+PolytopalCutter
+FaceCutter
 STLGeometry
 download_thingi10k
 check_requisites
