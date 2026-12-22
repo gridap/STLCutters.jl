@@ -153,7 +153,7 @@ function cut(background::DiscreteModel,geom::STLGeometry)
 end
 
 function cut_facets(cutter::STLCutter,background::DiscreteModel,geom::STLGeometry)
-  cutgeo = cut(background,geom;cutter.options...)
+  cutgeo = cut(cutter,background,geom)
   cut_facets(cutgeo)
 end
 
@@ -175,7 +175,7 @@ function aggregate(strategy,cut::STLEmbeddedDiscretization,geo)
 end
 
 function aggregate(strategy,cut::STLEmbeddedDiscretization,name::String,in_or_out)
-  geo = get_geometry(cut.geo,name)
+  geo = get_geometry(get_geometry(cut),name)
   aggregate(strategy,cut,geo,in_or_out)
 end
 
@@ -345,7 +345,7 @@ end
 
 function check_requisites(geo::STLGeometry,bgmodel::DiscreteModel;kwargs...)
   stl = get_stl(geo)
-  check_requisites(stl,bgmodel)
+  check_requisites(stl,bgmodel;kwargs...)
 end
 
 function _collect(a::LazyArray)

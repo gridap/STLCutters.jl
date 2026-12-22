@@ -7,8 +7,9 @@ module GeometriesTests
 #
 #   STLCUTTERS_GEOMETRIES_UPDATE=1 julia -t 1 --project=<env> test/GeometriesTests.jl
 #
-# The whole set takes about 27 min with one thread, 22 of them in the three largest models
-# (heart, bunny, triumph): STLCUTTERS_SKIP_LARGE_GEOMETRIES=1 leaves those out (5 min).
+# The whole set takes about 17 min in one process with one thread, most of it in the three
+# largest models. STLCUTTERS_GEOMETRIES=<name>,<name>,... runs only those: one process per
+# geometry, all at once, takes as long as the slowest (triumph).
 # The digest depends on the thread schedule today: it is compared with one thread only.
 # The battery on 200 Thingi10K models (Thingi10K/) does the same at scale, on demand.
 
@@ -36,17 +37,15 @@ const GEOMETRIES = [
   ("triumph",      "551021.stl",        160, :hex),           # [348128, 74816, 12.3,  64]
 ]
 
-const LARGE = ("heart","bunny","triumph")
-
 function main()
   update = get(ENV,"STLCUTTERS_GEOMETRIES_UPDATE","0") == "1"
   reference = isfile(REFERENCE) ? read_results(REFERENCE) : Dict()
   digest = Threads.nthreads() == 1
   results = []
-  skip_large = get(ENV,"STLCUTTERS_SKIP_LARGE_GEOMETRIES","0") == "1"
-  @assert !(update && skip_large) "The reference is recorded with all the geometries"
+  only = split(get(ENV,"STLCUTTERS_GEOMETRIES",""),',',keepempty=false)
+  @assert !update || isempty(only) "The reference is recorded with all the geometries"
   for (name,file,n,bg) in GEOMETRIES
-    skip_large && name in LARGE && continue
+    isempty(only) || name in only || continue
     r = run_job(joinpath(DATA,file),n;bg,id=name)
     push!(results,r)
     update && continue

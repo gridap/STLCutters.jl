@@ -54,10 +54,10 @@ end
   - `tolfactor`: (default `1e3`) relative tolerance with respect to machine
      precision (e.g., `1e-16*max_length(bgmodel)`)
   - `surfacesource`: (default `:skin`) source of the `face_grid`.
-      - `:skin`: the `face_grid` is the intersection of the `stl` surface
-      - `:interior`: the `face_grid` is extracted of the interior `cell_grid`
-      - `:exterior`: the `face_grid` is extracted of the exterior `cell_grid
-      - `:both`: retunrs boths `:interior` and `:exterior` `face_grid`. It must be filtered (only used for debugging purposes).
+      - `:skin`: the intersection of the `stl` surface with each background cell
+      - `:interior`: the part of the boundary of the interior `cell_grid` that lies on the surface
+      - `:exterior`: the same, from the exterior `cell_grid`
+      - `:both`: `:skin`, `:interior` and `:exterior` together, each with its label (debugging only)
   - `showprogress`: (default `true`) show progress bar
   - `all_defined`: (default `true`) if `true` all cells are defined as `IN`, `OUT` or `CUT`. If `false` undefined cells are allowed (only used for distributed meshes)
   - `cell_to_facets`: (default [`compute_cell_to_facets`](@ref)) precomputed cell to stl facets mapping.
@@ -71,7 +71,6 @@ function subtriangulate(
   showprogress=true,
   all_defined=true,
   cell_to_facets=compute_cell_to_facets(bgmodel,STL(stlmodel)))
-  # cutfacets = false)
 
   grid = get_grid(bgmodel)
   p = get_polytope(only(get_reffes(bgmodel)))
@@ -459,13 +458,7 @@ function _get_empty_arrays(stl::STL)
   (Xb,Tb,fb_to_lbgf,fb_to_io,fb_to_bgcell)
 end
 
-function _threaded_empty_array(::Type{T}) where T
-  n = Threads.maxthreadid()
-  [ T[] for i in 1:n ]
-end
-
 function _init_io_arrays(model::DiscreteModel,p::Polytope)
-  D = num_dims(model)
   ncells = num_cells(model)
   nnodes_x_cell = num_vertices(p)
   nfacets_x_cell = num_facets(p)
@@ -648,12 +641,12 @@ function _simplexify_boundary(Kn_in,Kn_out,Γk,stl;surfacesource)
     if surfacesource == :skin
       S = Γk
       ios = FACE_CUT
-    elseif surfacesource == :inside
+    elseif surfacesource == :interior
       S = Kn_in
       ios = FACE_IN
-    elseif surfacesource == :outside
+    elseif surfacesource == :exterior
       S = Kn_out
-      ios = FACE_IN
+      ios = FACE_OUT
     else
       @notimplemented "surfacesource=$surfacesource is not implemented"
     end
@@ -948,7 +941,6 @@ function is_facet_in_facet(poly::Polyhedron,facet,plane;inside,atol=0)
       smax = max(smax,distances[v])
     end
   end
- # @assert !(smin == smax == 0)
   ( smin ≥ 0 && smax ≥ atol ) && return !inside
   ( smin ≤ 0 && smax ≤ -atol ) && return inside
   false
@@ -987,7 +979,6 @@ function get_cell_nodes_to_inout(polys_in,polys_out,p::Polytope)
 
   complete_nodes_to_inout!(node_to_inout,polys_in,FACE_IN,p)
   complete_nodes_to_inout!(node_to_inout,polys_out,FACE_OUT,p)
-  #@assert UNSET ∉ node_to_inout
   node_to_inout
 end
 
@@ -1001,16 +992,12 @@ function get_cell_facets_to_inoutcut(polys_in,polys_out,p::Polytope)
 end
 
 function complete_nodes_to_inout!(node_to_inout,polys,inout,p::Polytope)
-  D = num_dims(p)
   for poly in polys
     v_to_Π = poly.metadata.vertex_to_planes
-    v_to_v = poly.metadata.vertex_to_parent_vertex
     for v in 1:num_vertices(poly)
       isactive(poly,v) || continue
-    #  v = inout == FACE_CUT ? v : v_to_v[v]
       node = find_polytope_vertex(v_to_Π[v],p)
       if node != UNSET
-      #@assert  node_to_inout[node] ∈ (inout,UNSET)
         _inout = inout
         if node_to_inout[node] ∉ (inout,UNSET)
           _inout = FACE_CUT
@@ -1267,8 +1254,6 @@ function link_coplanar_planes(surf,cell,stl,Π_to_faces;atol)
   Π_to_coplanar_Π = [ Int32[] for _ in 1:length(planes) ]
   D = num_dims(stl)
   facedims = get_facedims(stl)
-  rf_offset = get_offset(stl,D-1)
-  f_offset = get_offset(stl,D)
   for (i,Π) in enumerate(planes)
     Π > 0 || continue
     Π_to_ref_Π[i] == UNSET || continue
@@ -1282,7 +1267,6 @@ function link_coplanar_planes(surf,cell,stl,Π_to_faces;atol)
           push!(Π_to_coplanar_Π[i],f)
         end
       elseif d == D
-        facet = get_cell(stl,f-get_offset(stl,D))
         if are_quasi_coplanar(surf,cell,Π,f,stl;atol)
           push!(Π_to_coplanar_Π[i],f)
         end

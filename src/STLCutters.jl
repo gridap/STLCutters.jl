@@ -30,7 +30,6 @@ using Gridap.ReferenceFEs: point_eltype
 using GridapEmbedded.Distributed: DistributedEmbeddedDiscretization
 using GridapEmbedded.Distributed: AbstractEmbeddedDiscretization
 using GridapDistributed: DistributedDiscreteModel
-using GridapDistributed: remove_ghost_cells
 
 import Gridap: writevtk
 import Gridap.ReferenceFEs: get_polytope
@@ -54,10 +53,6 @@ import Gridap.ReferenceFEs: simplexify_surface
 import Gridap.ReferenceFEs: generate_polytope_data
 import Gridap.ReferenceFEs: get_bounding_box
 import Gridap.ReferenceFEs: get_facet_orientations
-import Gridap.ReferenceFEs: get_facet_normal
-import Gridap.ReferenceFEs: get_edge_tangent
-import Gridap.ReferenceFEs: get_dimranges
-import Gridap.ReferenceFEs: get_dimrange
 import Gridap.ReferenceFEs: GeneralPolytope
 import Gridap.Geometry: num_cells
 import Gridap.Geometry: get_cell_vertices
@@ -73,8 +68,6 @@ import GridapEmbedded.Interfaces: compute_bgfacet_to_inoutcut
 import GridapEmbedded.Interfaces: compute_subcell_to_inout
 import GridapEmbedded.Interfaces: EmbeddedBoundary
 import GridapEmbedded.Interfaces: GhostSkeleton
-import GridapEmbedded.Interfaces: cut_facets
-import GridapEmbedded.Interfaces: cut_facets
 import GridapEmbedded.CSG: get_tree
 import GridapEmbedded.CSG: compatible_geometries
 import GridapEmbedded.CSG: similar_geometry

@@ -13,8 +13,10 @@ using Test
 @testset "Poisson" begin include("Poisson.jl") end
 @testset "PoissonAgFEM" begin include("PoissonAgFEM.jl") end
 
+@testset "Embedded" begin include("EmbeddedTests.jl") end
 @testset "CutFacets" begin include("CutFacetsTests.jl") end
 @testset "DistanceFunctions" begin include("DistanceFunctionsTests.jl") end
+@testset "KnownIssues" begin include("KnownIssuesTests.jl") end
 @testset "Geometries" begin include("GeometriesTests.jl") end
 
 @testset "Distributed" begin include("DistributedTests/runtests.jl") end

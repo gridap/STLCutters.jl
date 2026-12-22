@@ -484,4 +484,19 @@ out_volume = bgmesh_out_vol + submesh_out_vol
 @test in_volume + out_volume ≈ volume(grid)
 
 
+## Source of the surface grid: the STL itself, or the boundary of the pieces on one side
+
+X,T,N = read_stl(joinpath(@__DIR__,"data/cube.stl"))
+stl = merge_nodes(compute_stl_model(X,T))
+pmin,pmax = get_bounding_box(stl)
+Δ = (pmax-pmin)*0.2
+model = CartesianDiscreteModel(pmin-Δ,pmax+Δ,(6,6,6))
+
+for (surfacesource,label) in ((:skin,FACE_CUT),(:interior,FACE_IN),(:exterior,FACE_OUT))
+  _,facets,_,labels = subtriangulate(model,stl;surfacesource,showprogress=false)
+  @test all(==(label),labels.face_to_ios)
+  @test surface(facets) ≈ surface(get_grid(stl))
+end
+@test_throws Exception subtriangulate(model,stl;surfacesource=:inside,showprogress=false)
+
 end # module

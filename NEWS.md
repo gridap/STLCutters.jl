@@ -5,6 +5,29 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- Julia 1.10 (LTS) is now the minimum supported version.
+- The Stokes example no longer has the `ENABLE_MKL` option, which installed `GridapPardiso` at run time (not compatible with Gridap ≥ 0.19).
+- `AlgebraicMultigrid`, `IterativeSolvers` and `MPI` are no longer dependencies of the package: they were only used by the tests and examples, and are now test dependencies. The MPI tests run in the environment of the tests.
+
+### Fixed
+
+- `cut_facets(cutter, bgmodel, geo)` failed with a `MethodError` when the cutter had options.
+- `aggregate(strategy, cut, name, in_or_out)` (geometry given by name) read a field that does not exist.
+- `check_requisites(geo, bgmodel; kwargs...)` ignored its keyword arguments (`verbose`, `max_num_facets`).
+- `num_edges(::STL)` returned the number of vertices.
+- `bisector_plane(stl, d, dface, Πf)` called a method that does not exist.
+- `subtriangulate(...; surfacesource)`: the documented values `:interior` and `:exterior` were not accepted (the code took `:inside` and `:outside`, which are no longer accepted), and the faces of the exterior source were labelled as interior.
+
+### Removed
+
+- Removed the unused dependency `MiniQhull`.
+- Removed internal functions that were never called: `face_dim`, `has_vertices`, `has_edges`, `split_gapping`, `is_cartesian(::Face)`, `get_vertex(::DiscreteModel, i)`.
+- `get_polytope(::Triangle)` no longer writes into Gridap's `TRI`.
+
 ## [0.3.3] - 2026-04-10
 
 ### Added

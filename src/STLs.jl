@@ -73,7 +73,7 @@ num_faces(stl::STL) = length(get_facedims(stl))
 
 num_vertices(stl::STL) = num_faces(stl,0)
 
-num_edges(stl::STL) = num_faces(stl,0)
+num_edges(stl::STL) = num_faces(stl,1)
 
 num_facets(stl::STL{D}) where D = num_faces(stl,D-1)
 
@@ -343,10 +343,6 @@ function get_dface(model::DiscreteModel,i,::Val{d}) where d
   get_dface!(c,model,i,Val{d}())
 end
 
-function get_vertex(stl::DiscreteModel,vertex::Integer)
-  get_vertex_coordinates(get_grid_topology(stl))[vertex]
-end
-
 function get_edge(stl::DiscreteModel,edge::Integer)
   get_dface(stl,edge,Val{1}())
 end
@@ -537,7 +533,7 @@ end
   Find vertices closer than a tolerance `atol` and delete the repeated ones.
 """
 function delete_repeated_vertices(stl::DiscreteModel;atol)
-  vertex_to_equal = _map_equal_vertices(stl;atol)
+  vertex_to_equal = _map_equal_vertices_from_cloud(stl;atol)
   topo = get_grid_topology(stl)
   X = get_vertex_coordinates(topo)
   T = get_cell_vertices(topo)
@@ -545,10 +541,6 @@ function delete_repeated_vertices(stl::DiscreteModel;atol)
   _delete_empty_cells!(T)
   T = Table(T)
   X,T
-end
-
-function _map_equal_vertices(stl::DiscreteModel;atol)
-  _map_equal_vertices_from_cloud(stl;atol)
 end
 
 """
@@ -1399,7 +1391,6 @@ function get_cells_around(desc::CartesianDescriptor{D},pmin::Point,pmax::Point) 
   cmin = CartesianIndices(desc.partition)[cmin]
   cmax = CartesianIndices(desc.partition)[cmax]
   ranges = map( (i,j)-> i:j, cmin.I, cmax.I )
-  # ranges = ntuple( i -> cmin.I[i]::Int : cmax.I[i]::Int, Val{D}() )
   CartesianIndices( ranges )
 end
 
@@ -1458,7 +1449,7 @@ function bisector_plane(
    Πf::AbstractArray)
 
   c = bisector_plane_cache(stl,d)
-  bisector_plane(c,stl,d,dface,Πf)
+  bisector_plane!(c,stl,d,dface,Πf)
 end
 
 function bisector_plane_cache(stl::STL,d::Integer)

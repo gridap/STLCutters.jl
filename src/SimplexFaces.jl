@@ -146,18 +146,13 @@ end
 
 get_polytope(::Segment) = SEGMENT
 
-function get_polytope(::Triangle)
-  TRI.face_orientations[3] = -1
-  TRI
-end
+get_polytope(::Triangle) = TRI
 
 get_polytope(::Tetrahedron) = TET
 
 num_dims(::Face{Df}) where Df = Df
 
 num_point_dims(::Face{Df,Dp}) where {Df,Dp} = Dp
-
-face_dim(::Face{D}) where D = D
 
 function num_vertices(a::Face)
   p = get_polytope(a)
@@ -238,11 +233,6 @@ end
   else
     @notimplemented
   end
-end
-
-function is_cartesian(f::Face)
-  @notimplementedif !is_simplex(f)
-  false
 end
 
 """
@@ -416,16 +406,12 @@ end
 get_bounding_box(p::Point) = p,p
 
 function get_bounding_box(f::Face)
-  if is_cartesian(f)
-    f[1],f[end]
-  else
-    pmin = pmax = f[1]
-    for i in 1:num_vertices(f)
-      pmin = min.(pmin,f[i])
-      pmax = max.(pmax,f[i])
-    end
-    pmin,pmax
+  pmin = pmax = f[1]
+  for i in 1:num_vertices(f)
+    pmin = min.(pmin,f[i])
+    pmax = max.(pmax,f[i])
   end
+  pmin,pmax
 end
 
 # Distances

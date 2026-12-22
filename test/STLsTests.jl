@@ -15,6 +15,7 @@ using STLCutters: is_water_tight
 using STLCutters: merge_nodes
 
 using STLCutters: STL
+using STLCutters: get_facet_planes, bisector_plane, signed_distance, normal
 
 X,T,N = read_stl(joinpath(@__DIR__,"data/cube.stl"))
 
@@ -36,6 +37,22 @@ stlmodel = merge_nodes(stlmodel)
 stl = STL(stlmodel)
 
 @test num_faces(stl) == num_faces(stlmodel)
+@test num_vertices(stl) == num_vertices(stlmodel) == 8
+@test num_edges(stl) == num_edges(stlmodel) == 18
+@test num_facets(stl) == num_facets(stlmodel) == 18   # the facets of a surface are its edges
+@test num_cells(stl) == num_cells(stlmodel) == 12
+
+# The bisector plane of an edge contains it and makes the same angle with both facets
+Πf = get_facet_planes(stl)
+e_to_v = get_faces(stl,1,0)
+e_to_f = get_faces(stl,1,2)
+Xstl = get_vertex_coordinates(stl)
+for e in 1:num_edges(stl)
+  Π = bisector_plane(stl,1,e,Πf)
+  f1,f2 = e_to_f[e]
+  @test all(v->abs(signed_distance(Xstl[v],Π)) < 1e-12,e_to_v[e])
+  @test abs(normal(Π)⋅normal(Πf[f1])) ≈ abs(normal(Π)⋅normal(Πf[f2]))
+end
 
 f = save_as_stl(stlmodel,"_cube")
 X1,T1,N1 = read_stl(f)

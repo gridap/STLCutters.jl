@@ -95,13 +95,7 @@ function split_overlapping(p::Polyhedron,Π)
   p⁻,p⁺
 end
 
-function split_gapping(p::Polyhedron,Π)
-  p⁻ = clip(p,Π,:left,boundary=false)
-  p⁺ = clip(p,Π,:right,boundary=false)
-  p⁻,p⁺
-end
-
-function clip(p::Polyhedron,Π,side;boundary=nothing::Union{Nothing,Bool},invert=false)
+function clip(p::Polyhedron,Π,side;boundary::Union{Nothing,Bool}=nothing,invert=false)
   @assert side ∈ (:right,:left)
   if boundary === nothing
     p⁻,p⁺ = split(p,Π,side;invert)
@@ -530,28 +524,6 @@ function has_original_face(p::Polyhedron,face::Integer,::Val{2};empty=false)
   false
 end
 
-function has_faces(p::Polyhedron,::Val{0})
-  for v in 1:num_vertices(p)
-    isactive(p,v) || continue
-    return true
-  end
-  false
-end
-
-function has_faces(p::Polyhedron,::Val{1})
-  for v in 1:num_vertices(p)
-    isactive(p,v) || continue
-    for vneig in get_graph(p)[v]
-      @assert isactive(p,vneig)
-      vneig ∉ (OPEN,UNSET) || continue
-      v_to_v[v] ≠ v_to_v[vneig] || continue
-      return true
-    end
-    @unreachable
-  end
-  false
-end
-
 function has_faces(p::Polyhedron,::Val{2})
   d = 2
   v_to_v = get_metadata(p).vertex_to_parent_vertex
@@ -576,10 +548,6 @@ function has_faces(p::Polyhedron,::Val{2})
   end
   false
 end
-
-has_vertices(p::Polyhedron) = has_faces(p,Val{0}())
-
-has_edges(p::Polyhedron) = has_faces(p,Val{1}())
 
 has_facets(p::Polyhedron{D}) where D = has_faces(p,Val{D-1}())
 
@@ -860,7 +828,6 @@ function compute_intersection(p1::Point,d1::Real,p2::Point,d2::Real)
   ( p1*(abs(d2))+p2*(abs(d1)) ) / ( abs(d1) + abs(d2) )
 end
 
-add_vertex!(data::Nothing,a...) = data
 
 function _intersect(a::AbstractVector{T},b::AbstractVector{T}) where T
   n = count(in(a),b)
