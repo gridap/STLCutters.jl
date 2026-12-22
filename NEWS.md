@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `split`, `clip` and `compute_distances!` work on polytopes of any dimension (`GeneralPolytope`): polygons are split by lines as polyhedra by planes. The pieces of a polygon keep its orientation (the neighbours of every vertex are previous and next).
+
 ### Changed
 
 - The cut is about twice as fast and allocates about half the memory, with identical results: plain loops instead of lazy arrays in the cell kernel, `split` in two phases (the cut edges first, then the new vertices, with the arrays sized once), and one walk over the faces of a polyhedron (`foreach_face`) for the boundary of the cut cells.

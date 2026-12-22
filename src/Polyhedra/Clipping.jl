@@ -1,10 +1,13 @@
-# `split` of a polyhedron by a plane into its two sides and `clip` by one or several planes,
+# `split` of a polytope by a plane into its two sides and `clip` by one or several planes,
 # from the distances of the vertices to the planes (`compute_distances!`).
+#
+# In any dimension: polygons by lines, polyhedra by planes ("plane" below is a hyperplane).
+# The faces of the polytope must be planar and simple; they need not be convex.
 
 """
-    clip(p::Polyhedron,planes;kwargs...) -> Polyhedron
+    clip(p::GeneralPolytope,planes;kwargs...) -> GeneralPolytope
 
-  It clips a polyhedron by the halfspace of a plane or a set of planes.
+  It clips a polytope (polygon or polyhedron) by the halfspace of a plane or a set of planes.
 
   # Optional keyword arguments
   * `inside::Bool=true`: It clips the polyhedron by the inside ourside of the union of halfspace.
@@ -14,11 +17,11 @@
       * If `boundary=false`, it removes the vertices on the planes (zero distance)
       * If `boundary=nothing`, it preserves the vertices on the planes if the normal of the plane points inwards.
 """
-function clip(poly::Polyhedron,planes::PlaneList;kwargs...)
+function clip(poly::GeneralPolytope,planes::PlaneList;kwargs...)
   clip(poly,planes.ids;inout=planes.interior_is_negative,kwargs...)
 end
 
-function clip(poly::Polyhedron,Π;inside=true,inout=trues(length(Π)),boundary=nothing)
+function clip(poly::GeneralPolytope,Π;inside=true,inout=trues(length(Π)),boundary=nothing)
   p = poly
   for (i,Πi) in enumerate(Π)
     side = inside == inout[i] ? :left : :right
@@ -28,13 +31,13 @@ function clip(poly::Polyhedron,Π;inside=true,inout=trues(length(Π)),boundary=n
   p
 end
 
-function split_overlapping(p::Polyhedron,Π)
+function split_overlapping(p::GeneralPolytope,Π)
   p⁻ = clip(p,Π,:left,boundary=true)
   p⁺ = clip(p,Π,:right,boundary=true)
   p⁻,p⁺
 end
 
-function clip(p::Polyhedron,Π,side;boundary::Union{Nothing,Bool}=nothing,invert=false)
+function clip(p::GeneralPolytope,Π,side;boundary::Union{Nothing,Bool}=nothing,invert=false)
   @assert side ∈ (:right,:left)
   if boundary === nothing
     p⁻,p⁺ = split(p,Π,side;invert)
@@ -54,18 +57,18 @@ function clip(p::Polyhedron,Π,side;boundary::Union{Nothing,Bool}=nothing,invert
 end
 
 """
-    split(p::Polyhedron,plane;kwargs...)
+    split(p::GeneralPolytope,plane;kwargs...)
 
-  It splits a polyhedron by a plane into two polyhedra.
+  It splits a polytope (polygon or polyhedron) by a plane into two polytopes.
 
-  It returns a tuple of `Union{Polyhedron,Nothing}`.
+  It returns a tuple of `Union{GeneralPolytope,Nothing}`.
   If one side is empty, it returns `nothing` for that side.
 
   # Optional keyword arguments
   * `side::Symbol=:both`: It returns `:both` sides, the `:left` side, or the `:right` side
   * `invert::Bool=false`: It inverts the plane
 """
-function split(p::Polyhedron,Π,side=:both;invert=false)
+function split(p::GeneralPolytope,Π,side=:both;invert=false)
   @assert side ∈ (:both,:left,:right)
   distances = get_plane_distances(get_metadata(p),Π)
   distances = invert ? -distances : distances
@@ -120,13 +123,13 @@ function split(p::Polyhedron,Π,side=:both;invert=false)
 end
 
 """
-    find_cut_edges(p::Polyhedron,distances,≶) -> Vector of (v,i,vneig)
+    find_cut_edges(p::GeneralPolytope,distances,≶) -> Vector of (v,i,vneig)
 
   The edges of `p` crossed by a plane, given the `distances` of the vertices to it: `v` is
   on the side that is kept (`!(distances[v] ≶ 0)`), its `i`-th neighbour `vneig` on the
   side that is removed. A new vertex is created on each of them.
 """
-function find_cut_edges(p::Polyhedron,distances,(≶)::Function)
+function find_cut_edges(p::GeneralPolytope,distances,(≶)::Function)
   cut_edges = Tuple{Int32,Int32,Int32}[]
   for v in 1:num_vertices(p)
     isactive(p,v) || continue
@@ -141,15 +144,15 @@ function find_cut_edges(p::Polyhedron,distances,(≶)::Function)
 end
 
 """
-    compute_distances!(p::Polyhedron,planes,plane_ids[;atol=0])
+    compute_distances!(p::GeneralPolytope,planes,plane_ids[;atol=0])
 
-  Compute the distances from the vertices of the polyhedron to each plane of
+  Compute the distances from the vertices of the polytope to each plane of
   the list `planes`. If the distance is below `atol`, it sets the distance to
   zero.
 """
-compute_distances!(p::Polyhedron,planes::PlaneList) = compute_distances!(p,planes.planes,planes.ids)
+compute_distances!(p::GeneralPolytope,planes::PlaneList) = compute_distances!(p,planes.planes,planes.ids)
 
-function compute_distances!(p::Polyhedron,Π,faces;atol=0)
+function compute_distances!(p::GeneralPolytope,Π,faces;atol=0)
   data = get_metadata(p)
   v_to_f = get_metadata(p).vertex_to_original_faces
   Π_to_v_to_d = get_plane_distances(data)
@@ -175,13 +178,16 @@ function compute_distances!(p::Polyhedron,Π,faces;atol=0)
   end
 end
 
-@inline function split_postprocess!(graph,data,new_vertices,cut_edges,input_poly,distances,(≶)::F) where F
+@inline function split_postprocess!(
+  graph,data,new_vertices,cut_edges,input_poly::GeneralPolytope{D},distances,(≶)::F) where {D,F}
+
   complete_graph!(graph,input_poly,new_vertices,cut_edges,distances,(≶))
+  orient_new_vertices!(graph,input_poly)
   disconnect_graph!(graph,num_vertices(input_poly),distances,(≶))
   add_open_vertices!(graph,input_poly)
   vertices = [input_poly.vertices;new_vertices]
   update_data!(data,graph,num_vertices(input_poly))
-  poly = Polyhedron(vertices,graph,isopen(input_poly),data)
+  poly = GeneralPolytope{D}(vertices,graph,isopen(input_poly),data)
   compact!(poly)
 end
 
@@ -201,7 +207,7 @@ end
 # paired 1–2, 3–4, …
 #
 # Faces that reach the open boundary of a surface keep the pairing along the boundary.
-function complete_graph!(graph,p::Polyhedron,new_vertices,cut_edges,distances,(≶)::F) where F
+function complete_graph!(graph,p::GeneralPolytope,new_vertices,cut_edges,distances,(≶)::F) where F
   nv = num_vertices(p)
   for x in nv+1:length(graph)
     y = next_vertex(graph,nv,x)
@@ -226,7 +232,7 @@ end
   (vertices with `distances[v] ≶ 0`), in the graph of `p`. `UNSET` if it reaches the open
   boundary of a surface.
 """
-function next_crossing(graph,p::Polyhedron,cut_edges,distances,(≶)::F,y::Integer) where F
+function next_crossing(graph,p::GeneralPolytope,cut_edges,distances,(≶)::F,y::Integer) where F
   G = get_graph(p)
   v,_,vneig = cut_edges[y-num_vertices(p)]
   u = graph[y][1]
@@ -241,7 +247,7 @@ end
 
 # All the crossings of the face that the walk from the crossing x goes around. Returns
 # whether the face is closed (false if the walk reaches the open boundary of a surface).
-function face_crossings!(crossings,graph,p::Polyhedron,cut_edges,distances,(≶)::F,x::Integer) where F
+function face_crossings!(crossings,graph,p::GeneralPolytope,cut_edges,distances,(≶)::F,x::Integer) where F
   empty!(crossings)
   c = x
   while true
@@ -260,7 +266,7 @@ end
 # Vertices on the plane are on its positive side (as in `split`), that is, the plane is
 # moved by an infinitesimal ε to the negative side: two crossings at the same point (the
 # edges at a vertex on the plane) are ordered by the first-order term of their position in ε.
-function partner_along_line(x,crossings,p::Polyhedron,new_vertices,cut_edges,distances)
+function partner_along_line(x,crossings,p::GeneralPolytope,new_vertices,cut_edges,distances)
   nv = num_vertices(p)
   X = get_vertex_coordinates(p)
   position(c) = new_vertices[c-nv]
@@ -274,6 +280,22 @@ function partner_along_line(x,crossings,p::Polyhedron,new_vertices,cut_edges,dis
   sort!(crossings,by=c->(position(c)[k],velocity(c)[k]))
   i = findfirst(isequal(x),crossings)
   crossings[ isodd(i) ? i+1 : i-1 ]
+end
+
+# The two neighbours of a vertex of a polygon are [previous, next] (a rotation system says
+# nothing about the orientation in 2D). `complete_graph!` leaves a new vertex as [the vertex
+# of its edge that is kept, its partner]: right if the new vertex follows the kept one,
+# reversed here if it precedes it.
+orient_new_vertices!(graph,p::GeneralPolytope) = graph
+
+function orient_new_vertices!(graph,p::GeneralPolytope{2})
+  for x in num_vertices(p)+1:length(graph)
+    v = graph[x][1]
+    if graph[v][1] == x
+      reverse!(graph[x])
+    end
+  end
+  graph
 end
 
 function disconnect_graph!(edge_graph,num_vertices,distances,(≶)::Function)

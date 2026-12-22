@@ -93,7 +93,7 @@ function polyhedron_data(p::Polytope)
   PolyhedronData(args...)
 end
 
-function set_original_faces!(p::Polyhedron,a...)
+function set_original_faces!(p::GeneralPolytope,a...)
   set_original_faces!(get_metadata(p),a...)
   p
 end
@@ -161,7 +161,7 @@ function compute_graph(stl::GridTopology{2})
   graph
 end
 
-function add_open_vertices!(graph,poly::Polyhedron)
+function add_open_vertices!(graph,poly::GeneralPolytope)
   if isopen(poly)
     for v in num_vertices(poly)+1:length(graph)
       if UNSET ∉ graph[v]
@@ -247,7 +247,7 @@ function copy_with_room(data::PolyhedronData,n::Integer)
   PolyhedronData(args...)
 end
 
-function compact!(p::Polyhedron)
+function compact!(p::GeneralPolytope)
   ids = findall(i->!isactive(p,i),1:num_vertices(p))
   old_to_new = fill(UNSET,num_vertices(p))
   new = 0

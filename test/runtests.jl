@@ -9,6 +9,7 @@ using Test
 @testset "Polyhedra" begin include("PolyhedraTests.jl") end
 
 @testset "NonConvexClip" begin include("NonConvexClipTests.jl") end
+@testset "PolygonClip" begin include("PolygonClipTests.jl") end
 @testset "SubTriangulations" begin include("SubTriangulationsTests.jl") end
 @testset "Rotations" begin include("Rotations.jl") end
 @testset "SampleGeometries" begin include("SampleGeometriesTests.jl") end
