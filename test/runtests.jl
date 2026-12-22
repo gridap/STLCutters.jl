@@ -14,6 +14,7 @@ using Test
 @testset "InteriorSimplices" begin include("InteriorSimplicesTests.jl") end
 @testset "Quadratures" begin include("QuadraturesTests.jl") end
 @testset "ImmersedCuts" begin include("ImmersedCutsTests.jl") end
+@testset "FaceCutters" begin include("FaceCuttersTests/runtests.jl") end
 @testset "SubTriangulations" begin include("SubTriangulationsTests.jl") end
 @testset "Rotations" begin include("Rotations.jl") end
 @testset "SampleGeometries" begin include("SampleGeometriesTests.jl") end

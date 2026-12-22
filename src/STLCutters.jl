@@ -88,6 +88,7 @@ import Base: split
 export STLGeometry
 export STLCutter
 export PolytopalCutter
+export FaceCutter
 
 export subtriangulate
 export get_bounding_box
@@ -136,6 +137,8 @@ include("SubTriangulations/InOut.jl")
 include("Quadratures.jl")
 include("ImmersedCuts.jl")
 include("Embedded.jl")
+include("FaceCutters/FaceCutters.jl")
+using .FaceCutters: FaceCutter
 include("Distributed.jl")
 
 end # module
