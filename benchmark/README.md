@@ -26,7 +26,10 @@ over `reps` runs after a warm-up (fewer, at least one, once the runs of a stage 
 
 The three pieces are called from `benchmarks.jl` the way `subtriangulate` calls them, with
 internal functions: when the kernel changes, they change with it (and the comparison of a
-piece across that change is only as meaningful as the piece is the same). For a finer
+piece across that change is only as meaningful as the piece is the same). `cell_cuts` keeps
+the polyhedra of every cell (they are the input of `cell_meshes`), which the cut does not:
+on the heavier cases the garbage collector works more and the two pieces add up to somewhat
+more than `subtriangulate`. For a finer
 split (every step of the cell kernel, the phases of `split`) there are the wall-clock
 breakdowns of `optimisations/00_baseline/`.
 

@@ -15,9 +15,16 @@ using Test
 
 @testset "CutFacets" begin include("CutFacetsTests.jl") end
 @testset "DistanceFunctions" begin include("DistanceFunctionsTests.jl") end
+@testset "Geometries" begin include("GeometriesTests.jl") end
 
 @testset "Distributed" begin include("DistributedTests/runtests.jl") end
 
 include(joinpath(@__DIR__,"..","examples","runexamples.jl"))
+
+# Battery on 200 real-world models, against a recorded reference: long, on demand (at
+# milestones, not at every change; see Thingi10K/README.md)
+if get(ENV,"STLCUTTERS_THINGI10K_TESTS","0") == "1"
+  include("Thingi10K/runtests.jl")
+end
 
 end # module
