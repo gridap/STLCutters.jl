@@ -7,24 +7,14 @@ module ConvexDecompositionTests
 using Test
 using Gridap
 using Gridap.ReferenceFEs
-using Gridap.ReferenceFEs: GeneralPolytope, Polygon, get_graph, isactive, signed_volume
-using Gridap.ReferenceFEs: polyhedron_from_faces, generate_facet_to_vertices
+using Gridap.ReferenceFEs: GeneralPolytope, get_graph, isactive, signed_volume
+using Gridap.ReferenceFEs: generate_facet_to_vertices
 using STLCutters
 using STLCutters: convex_decomposition, reflex_faces, graph_area
 
 const tol = 1e-12
 
-polygon(xy) = Polygon([ Point(Float64(x),Float64(y)) for (x,y) in xy ])
-
-polyhedron(X,faces) = first(polyhedron_from_faces([Point(Float64.(x)...) for x in X],faces))
-
-# Prism with base the polygon `xy` (counter-clockwise) and height 1
-function prism(xy)
-  n = length(xy)
-  X = [ [(x,y,0) for (x,y) in xy] ; [(x,y,1) for (x,y) in xy] ]
-  sides = [ [i, i%n+1, i%n+1+n, i+n] for i in 1:n ]
-  polyhedron(X,[[collect(reverse(1:n))];[collect(n+1:2n)];sides])
-end
+include("PolytopeSamples.jl")
 
 # The components of a polygon as cycles of points, without repeated consecutive points
 function cycles(p::GeneralPolytope{2})
@@ -113,14 +103,6 @@ function test_decomposition(p::GeneralPolytope{3};volume,reflex)
   pieces
 end
 
-square = [(0,0),(1,0),(1,1),(0,1)]
-L = [(0,0),(2,0),(2,1),(1,1),(1,2),(0,2)]
-U = [(0,0),(3,0),(3,2),(2,2),(2,1),(1,1),(1,2),(0,2)]
-arches = [(0,0),(1,0),(1,2),(4,2),(4,0),(5,0),(5,3),(0,3)]
-M = [(0,0),(4,0),(4,2),(2,1),(0,2)]
-star = [(0,3),(-1,1),(-3,1),(-1.5,-0.5),(-2,-3),(0,-1.5),(2,-3),(1.5,-0.5),(3,1),(1,1)]
-comb = [(0,0),(7,0),(7,3),(6,3),(6,1),(5,1),(5,2),(4,2),(4,1),(3,1),(3,3),(2,3),(2,1),(1,1),(1,2),(0,2)]
-
 # Polygons
 
 @inferred reflex_faces(polygon(U))
@@ -153,20 +135,6 @@ test_decomposition(prism(comb);volume=13,reflex=6)
 test_decomposition(prism(reverse(U));volume=-5,reflex=2)
 
 # A cube without one octant: three reflex edges that meet at a vertex
-X = [(0,0,0),(2,0,0),(2,2,0),(0,2,0),(0,0,2),(2,0,2),(0,2,2),
-     (2,1,2),(1,1,2),(1,2,2),(2,2,1),(2,1,1),(1,2,1),(1,1,1)]
-id(x) = findfirst(isequal(x),X)
-faces = [
-  [(0,0,0),(0,2,0),(2,2,0),(2,0,0)],
-  [(0,0,0),(0,0,2),(0,2,2),(0,2,0)],
-  [(0,0,0),(2,0,0),(2,0,2),(0,0,2)],
-  [(0,0,2),(2,0,2),(2,1,2),(1,1,2),(1,2,2),(0,2,2)],
-  [(2,0,0),(2,2,0),(2,2,1),(2,1,1),(2,1,2),(2,0,2)],
-  [(0,2,0),(0,2,2),(1,2,2),(1,2,1),(2,2,1),(2,2,0)],
-  [(1,1,1),(1,2,1),(1,2,2),(1,1,2)],
-  [(1,1,1),(1,1,2),(2,1,2),(2,1,1)],
-  [(1,1,1),(2,1,1),(2,2,1),(1,2,1)] ]
-corner = polyhedron(X,[id.(f) for f in faces])
-test_decomposition(corner;volume=7,reflex=3)
+test_decomposition(cube_without_octant();volume=7,reflex=3)
 
 end # module

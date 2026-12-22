@@ -26,6 +26,8 @@ using Gridap.ReferenceFEs: check_polytope_graph
 using Gridap.ReferenceFEs: get_graph
 using Gridap.ReferenceFEs: get_facet_normal
 using Gridap.ReferenceFEs: signed_volume
+using Gridap.ReferenceFEs: PolytopalQuadrature
+using Gridap.ReferenceFEs: simplex_polytope
 using Gridap.ReferenceFEs: get_metadata
 using Gridap.ReferenceFEs: isactive
 using Gridap.ReferenceFEs: point_eltype
@@ -114,6 +116,7 @@ include("Polyhedra/PlaneData.jl")
 include("Polyhedra/Clipping.jl")
 include("Polyhedra/ConvexDecomposition.jl")
 include("Polyhedra/Simplexify.jl")
+include("Polyhedra/InteriorSimplices.jl")
 include("Polyhedra/KdTrees.jl")
 
 # The cut of one background cell
