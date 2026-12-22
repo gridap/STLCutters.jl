@@ -12,6 +12,7 @@ using Test
 @testset "PolygonClip" begin include("PolygonClipTests.jl") end
 @testset "ConvexDecomposition" begin include("ConvexDecompositionTests.jl") end
 @testset "InteriorSimplices" begin include("InteriorSimplicesTests.jl") end
+@testset "Quadratures" begin include("QuadraturesTests.jl") end
 @testset "SubTriangulations" begin include("SubTriangulationsTests.jl") end
 @testset "Rotations" begin include("Rotations.jl") end
 @testset "SampleGeometries" begin include("SampleGeometriesTests.jl") end

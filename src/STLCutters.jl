@@ -129,6 +129,7 @@ include("SubTriangulations/SubMeshes.jl")
 include("SubTriangulations/InOut.jl")
 
 # Gridap interfaces
+include("Quadratures.jl")
 include("Embedded.jl")
 include("Distributed.jl")
 
