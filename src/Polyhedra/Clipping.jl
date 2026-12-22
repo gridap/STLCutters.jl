@@ -109,11 +109,11 @@ function split(p::Polyhedron,Π,side=:both;invert=false)
     end
   end
   if side == :both
-    p_out = split_postprocess!(out_graph,copy(data),new_vertices,p,distances,(<))
+    p_out = split_postprocess!(out_graph,copy(data),new_vertices,cut_edges,p,distances,(<))
   else
     p_out = nothing
   end
-  p_in = split_postprocess!(in_graph,data,new_vertices,p,distances,(≶))
+  p_in = split_postprocess!(in_graph,data,new_vertices,cut_edges,p,distances,(≶))
   p⁻ = side ≠ :right ? p_in : p_out
   p⁺ = side ≠ :right ? p_out : p_in
   p⁻,p⁺
@@ -175,8 +175,8 @@ function compute_distances!(p::Polyhedron,Π,faces;atol=0)
   end
 end
 
-@inline function split_postprocess!(graph,data,new_vertices,input_poly,distances,(≶))
-  complete_graph!(graph,num_vertices(input_poly))
+@inline function split_postprocess!(graph,data,new_vertices,cut_edges,input_poly,distances,(≶)::F) where F
+  complete_graph!(graph,input_poly,new_vertices,cut_edges,distances,(≶))
   disconnect_graph!(graph,num_vertices(input_poly),distances,(≶))
   add_open_vertices!(graph,input_poly)
   vertices = [input_poly.vertices;new_vertices]
@@ -185,13 +185,95 @@ end
   compact!(poly)
 end
 
-function complete_graph!(edge_graph,num_vertices::Integer)
-  for v in num_vertices+1:length(edge_graph)
-    vnext = next_vertex(edge_graph,num_vertices,v)
-    vnext ∉ (UNSET,OPEN) || continue
-    edge_graph[v][end] = vnext
-    edge_graph[vnext][2] = v
+# Closing the faces that the plane crosses
+#
+# `graph` is the graph of the polytope `p` where every cut edge ends, on the side that is
+# kept, at a new vertex (the crossing), whose other slots are still unset. Each crossing x
+# is now joined to its partner y on the face that the walk from x into the kept side goes
+# around: `graph[x][end] = y`, `graph[y][2] = x`.
+#
+# The kept part of the boundary of that face goes from x to the next crossing, y₁. If the
+# face has no other crossing, y₁ is the partner: always so for a convex face. A non-convex
+# face can be crossed more than twice, and then the boundary does not say who the partner
+# is (a U cut across its arms and two nested arches cut at their feet have the same
+# boundary pattern and opposite pairings): the chords that close the kept part are the
+# stretches of the cut line inside the face, i.e. the crossings sorted along the line and
+# paired 1–2, 3–4, …
+#
+# Faces that reach the open boundary of a surface keep the pairing along the boundary.
+function complete_graph!(graph,p::Polyhedron,new_vertices,cut_edges,distances,(≶)::F) where F
+  nv = num_vertices(p)
+  for x in nv+1:length(graph)
+    y = next_vertex(graph,nv,x)
+    y ∉ (UNSET,OPEN) || continue
+    z = next_crossing(graph,p,cut_edges,distances,(≶),y)
+    if z ∉ (x,UNSET) # more than two crossings: rare, the only case that allocates
+      crossings = Int[]
+      if face_crossings!(crossings,graph,p,cut_edges,distances,(≶),x)
+        y = partner_along_line(x,crossings,p,new_vertices,cut_edges,distances)
+      end
+    end
+    graph[x][end] = y
+    graph[y][2] = x
   end
+end
+
+"""
+    next_crossing(graph,p,cut_edges,distances,≶,y)
+
+  The crossing that follows the crossing `y` around the face on which the kept part of the
+  boundary ends at `y`: the walk goes on through the part of the face that is removed
+  (vertices with `distances[v] ≶ 0`), in the graph of `p`. `UNSET` if it reaches the open
+  boundary of a surface.
+"""
+function next_crossing(graph,p::Polyhedron,cut_edges,distances,(≶)::F,y::Integer) where F
+  G = get_graph(p)
+  v,_,vneig = cut_edges[y-num_vertices(p)]
+  u = graph[y][1]
+  w = u == v ? vneig : v
+  while distances[w] ≶ 0
+    i = findfirst(isequal(u),G[w])
+    u,w = w,G[w][ i % length(G[w]) + 1 ]
+    w ∉ (UNSET,OPEN) || return UNSET
+  end
+  graph[w][ findfirst(isequal(u),G[w]) ]
+end
+
+# All the crossings of the face that the walk from the crossing x goes around. Returns
+# whether the face is closed (false if the walk reaches the open boundary of a surface).
+function face_crossings!(crossings,graph,p::Polyhedron,cut_edges,distances,(≶)::F,x::Integer) where F
+  empty!(crossings)
+  c = x
+  while true
+    push!(crossings,c)
+    c = next_vertex(graph,num_vertices(p),c)
+    c ∉ (UNSET,OPEN) || return false
+    push!(crossings,c)
+    c = next_crossing(graph,p,cut_edges,distances,(≶),c)
+    c ≠ UNSET || return false
+    c ≠ x || return true
+  end
+end
+
+# The partner of x among the crossings of a face: sorted along the cut line, 1–2, 3–4, …
+#
+# Vertices on the plane are on its positive side (as in `split`), that is, the plane is
+# moved by an infinitesimal ε to the negative side: two crossings at the same point (the
+# edges at a vertex on the plane) are ordered by the first-order term of their position in ε.
+function partner_along_line(x,crossings,p::Polyhedron,new_vertices,cut_edges,distances)
+  nv = num_vertices(p)
+  X = get_vertex_coordinates(p)
+  position(c) = new_vertices[c-nv]
+  function velocity(c) # of the crossing when the plane moves to the negative side
+    a,_,b = cut_edges[c-nv]
+    a,b = distances[a] < 0 ? (a,b) : (b,a)
+    (X[a]-X[b]) / (distances[b]-distances[a])
+  end
+  extent(k) = maximum(c->position(c)[k],crossings) - minimum(c->position(c)[k],crossings)
+  k = argmax(ntuple(extent,length(position(x))))
+  sort!(crossings,by=c->(position(c)[k],velocity(c)[k]))
+  i = findfirst(isequal(x),crossings)
+  crossings[ isodd(i) ? i+1 : i-1 ]
 end
 
 function disconnect_graph!(edge_graph,num_vertices,distances,(≶)::Function)

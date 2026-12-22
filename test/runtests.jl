@@ -7,6 +7,8 @@ using Test
 @testset "PlaneLists" begin include("PlaneListsTests.jl") end
 
 @testset "Polyhedra" begin include("PolyhedraTests.jl") end
+
+@testset "NonConvexClip" begin include("NonConvexClipTests.jl") end
 @testset "SubTriangulations" begin include("SubTriangulationsTests.jl") end
 @testset "Rotations" begin include("Rotations.jl") end
 @testset "SampleGeometries" begin include("SampleGeometriesTests.jl") end

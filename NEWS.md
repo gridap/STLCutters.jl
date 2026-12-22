@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `check_requisites(geo, bgmodel; kwargs...)` ignored its keyword arguments (`verbose`, `max_num_facets`).
 - `num_edges(::STL)` returned the number of vertices.
 - `bisector_plane(stl, d, dface, Πf)` called a method that does not exist.
+- `split` and `clip` of a polyhedron with non-convex faces: a face crossed more than twice by the plane was closed along its boundary, which gave overlapping pieces. The crossings of such a face are now paired along the cut line. Convex faces (all that the STL cut produces) are closed as before.
 - `subtriangulate(...; surfacesource)`: the documented values `:interior` and `:exterior` were not accepted (the code took `:inside` and `:outside`, which are no longer accepted), and the faces of the exterior source were labelled as interior.
 
 ### Removed
