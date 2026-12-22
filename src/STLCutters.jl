@@ -28,6 +28,9 @@ using Gridap.ReferenceFEs: get_facet_normal
 using Gridap.ReferenceFEs: signed_volume
 using Gridap.ReferenceFEs: PolytopalQuadrature
 using Gridap.ReferenceFEs: simplex_polytope
+using Gridap.Geometry: PolytopalDiscreteModel
+using Gridap.Arrays: length_to_ptrs!
+using GridapEmbedded.Interfaces: ImmersedDiscreteModel, ImmersedFaceData, SubFaceData
 using Gridap.ReferenceFEs: get_metadata
 using Gridap.ReferenceFEs: isactive
 using Gridap.ReferenceFEs: point_eltype
@@ -84,6 +87,7 @@ import Base: split
 
 export STLGeometry
 export STLCutter
+export PolytopalCutter
 
 export subtriangulate
 export get_bounding_box
@@ -130,6 +134,7 @@ include("SubTriangulations/InOut.jl")
 
 # Gridap interfaces
 include("Quadratures.jl")
+include("ImmersedCuts.jl")
 include("Embedded.jl")
 include("Distributed.jl")
 

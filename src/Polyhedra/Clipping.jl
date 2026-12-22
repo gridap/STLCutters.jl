@@ -150,7 +150,9 @@ end
   the list `planes`. If the distance is below `atol`, it sets the distance to
   zero.
 """
-compute_distances!(p::GeneralPolytope,planes::PlaneList) = compute_distances!(p,planes.planes,planes.ids)
+function compute_distances!(p::GeneralPolytope,planes::PlaneList;kwargs...)
+  compute_distances!(p,planes.planes,planes.ids;kwargs...)
+end
 
 function compute_distances!(p::GeneralPolytope,Π,faces;atol=0)
   data = get_metadata(p)

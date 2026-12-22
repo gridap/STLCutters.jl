@@ -13,6 +13,7 @@ using Test
 @testset "ConvexDecomposition" begin include("ConvexDecompositionTests.jl") end
 @testset "InteriorSimplices" begin include("InteriorSimplicesTests.jl") end
 @testset "Quadratures" begin include("QuadraturesTests.jl") end
+@testset "ImmersedCuts" begin include("ImmersedCutsTests.jl") end
 @testset "SubTriangulations" begin include("SubTriangulationsTests.jl") end
 @testset "Rotations" begin include("Rotations.jl") end
 @testset "SampleGeometries" begin include("SampleGeometriesTests.jl") end

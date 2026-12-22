@@ -13,21 +13,7 @@ using Gridap.Adaptivity
 using STLCutters
 using STLCutters: interior_quadrature
 
-# The unit box in `nb` blocks per direction, of 2^D cells each. In every block all the
-# cells but the last are merged into one cell (an L in 2D, a cube without an octant in 3D)
-# and the last one is kept. Returns the model and the fine cells of each of its cells.
-function blocks_model(D,nb)
-  n = 2nb
-  fine = Geometry.PolytopalDiscreteModel(CartesianDiscreteModel(Tuple(repeat([0,1],D)),ntuple(i->n,D)))
-  id = LinearIndices(ntuple(i->n,D))
-  cell_to_fine_cells = Vector{Int}[]
-  for block in CartesianIndices(ntuple(i->nb,D))
-    cells = [ id[(2 .* (Tuple(block) .- 1) .+ Tuple(k))...] for k in CartesianIndices(ntuple(i->2,D)) ]
-    push!(cell_to_fine_cells,cells[1:end-1],cells[end:end])
-  end
-  patches = Geometry.PatchTopology(get_grid_topology(fine),Table(cell_to_fine_cells))
-  Adaptivity.coarsen(fine,patches), cell_to_fine_cells, id
-end
+include("PolytopalModels.jl")
 
 # Whether the point is in one of the fine cells (closed boxes of size 1/n)
 function is_in_cells(x,fine_cells,id;tol=1e-12)
