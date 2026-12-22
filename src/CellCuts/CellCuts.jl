@@ -3,6 +3,8 @@
 # (facets and reflex edges) into convex pieces inside and outside (`compute_polyhedra!`,
 # `refine`, `decompose`).
 
+# The polyhedra of one cell
+
 function compute_polyhedra!(caches,Γ0,stl,p,f_to_isempty,Πf,Πr,
   c_to_stlf,node_to_coords,cell_to_nodes,cell;atol,kdtree)
 
@@ -64,6 +66,89 @@ function compute_polyhedra!(caches,Γ0,stl,p,f_to_isempty,Πf,Πr,
     Kn_in,Kn_out,Γk
   end
 end
+
+# Its inputs: the coordinates of the cell, the surface faces that touch it, their planes
+
+function _get_threaded_caches(c_to_n)
+  n = Threads.maxthreadid()
+  [ _get_caches(c_to_n) for _ in 1:n ]
+end
+
+function _get_caches(c_to_n)
+  nc = array_cache(c_to_n)
+  facets = Int32[]
+  empty_facets = Int32[]
+  reflex_faces = Int32[]
+  nc,facets,empty_facets,reflex_faces
+end
+
+function _get_cell_coordinates!(caches,node_to_coords,cell_to_nodes,cell)
+  i = Threads.threadid()
+  nc, = caches[i]
+  cell_nodes = getindex!(nc,cell_to_nodes,cell)
+  cell_coords = view(node_to_coords,cell_nodes)
+  map(i->Point(float.(Tuple(i))),cell_coords)
+end
+
+function _get_cell_faces!(caches,stl,c_to_stlf,cell,f_to_isempty)
+  i = Threads.threadid()
+  _,facets,empty_facets,reflex_faces = caches[i]
+  D = num_dims(stl)
+  get_reflex_faces!(reflex_faces,stl,c_to_stlf,cell)
+  copy!(facets,c_to_stlf[cell])
+  copy!(empty_facets,c_to_stlf[cell])
+  filter!(f->f_to_isempty[f],empty_facets)
+  map!(i->i+get_offset(stl,D),facets,facets)
+  map!(i->i+get_offset(stl,D),empty_facets,empty_facets)
+  map!(i->i+get_offset(stl,D-1),reflex_faces,reflex_faces)
+  facets,empty_facets,reflex_faces
+end
+
+function get_reflex_faces!(rfaces,stl,c_to_stlf,cell)
+  D = num_dims(stl)
+  f_to_r = get_faces(stl,D,D-1)
+  r_to_f = get_faces(stl,D-1,D)
+  rc = array_cache(f_to_r)
+  fc = array_cache(r_to_f)
+  empty!(rfaces)
+  for f in c_to_stlf[cell]
+    for r in getindex!(rc,f_to_r,f)
+      facets = getindex!(fc,r_to_f,r)
+      r += get_offset(stl,D-2)
+      if r ∉ rfaces && all( i -> i ∈ c_to_stlf[cell], facets )
+        push!(rfaces,r)
+      end
+    end
+  end
+  rfaces
+end
+
+function filter_face_planes(
+  stl::STL,
+  reflex_planes::AbstractVector,
+  reflex_faces::AbstractVector{<:Integer},
+  facet_planes::AbstractVector,
+  facets::AbstractVector{<:Integer})
+
+  Dc = num_dims(stl)
+  Πr = view(reflex_planes,reflex_faces .- get_offset(stl,Dc-1))
+  Πf = view(facet_planes,facets .- get_offset(stl,Dc))
+  lazy_append(Πr,Πf),lazy_append(reflex_faces,facets)
+end
+
+"""
+    surface_plane_list(stl,reflex_planes,reflex_faces,facet_planes,facets) -> PlaneList
+
+  The planes of the surface that cut a background cell: the bisector planes of the edges
+  `reflex_faces` and the planes of `facets`, both given by their face id in `stl`, which is
+  also the id of their plane.
+"""
+function surface_plane_list(stl::STL,reflex_planes,reflex_faces,facet_planes,facets)
+  planes,ids = filter_face_planes(stl,reflex_planes,reflex_faces,facet_planes,facets)
+  PlaneList(collect(Int32,ids),identity.(planes),fill(true,length(ids)))
+end
+
+# The cell split by the planes of the surface (refine), after the reflex edges (decompose)
 
 function refine(
   K::Polyhedron,
@@ -131,59 +216,128 @@ function decompose(surf::Polyhedron,cell::Polyhedron,rfaces,empty_facets,stl)
   R
 end
 
-function _get_caches(c_to_n)
-  nc = array_cache(c_to_n)
-  facets = Int32[]
-  empty_facets = Int32[]
-  reflex_faces = Int32[]
-  nc,facets,empty_facets,reflex_faces
+function is_reflex(poly::Polyhedron,stl::STL,reflex_face;inside)
+  Dc = num_dims(stl)
+  rf = reflex_face - get_offset(stl,Dc-1)
+  length(get_faces(stl,Dc-1,Dc)[rf]) == 2 || return false
+  f1 = get_faces(stl,Dc-1,Dc)[rf][1] + get_offset(stl,Dc)
+  f2 = get_faces(stl,Dc-1,Dc)[rf][2] + get_offset(stl,Dc)
+  has_plane(poly.metadata,f1) || return false
+  has_plane(poly.metadata,f2) || return false
+  is_facet_in_facet(poly,f1,f2;inside) || return true
+  is_facet_in_facet(poly,f2,f1;inside) || return true
+  false
 end
 
-function _get_threaded_caches(c_to_n)
-  n = Threads.maxthreadid()
-  [ _get_caches(c_to_n) for _ in 1:n ]
+# refine: the facets whose planes cut the cell
+
+function _clear_empty_facets!(facets::Vector,empty_facets::Vector)
+  if length(facets) > 1
+    ids = findall(in(empty_facets),facets)
+    if length(ids) < length(facets)
+      deleteat!(facets,ids)
+    end
+  end
+  facets
 end
 
-function _get_cell_coordinates!(caches,node_to_coords,cell_to_nodes,cell)
-  i = Threads.threadid()
-  nc, = caches[i]
-  cell_nodes = getindex!(nc,cell_to_nodes,cell)
-  cell_coords = view(node_to_coords,cell_nodes)
-  map(i->Point(float.(Tuple(i))),cell_coords)
-end
+function _add_missing_facets(
+  surf::Polyhedron,
+  stl::STL,
+  facets,
+  reflex_faces,
+  empty_facets)
 
-function _get_cell_faces!(caches,stl,c_to_stlf,cell,f_to_isempty)
-  i = Threads.threadid()
-  _,facets,empty_facets,reflex_faces = caches[i]
   D = num_dims(stl)
-  get_reflex_faces!(reflex_faces,stl,c_to_stlf,cell)
-  copy!(facets,c_to_stlf[cell])
-  copy!(empty_facets,c_to_stlf[cell])
-  filter!(f->f_to_isempty[f],empty_facets)
-  map!(i->i+get_offset(stl,D),facets,facets)
-  map!(i->i+get_offset(stl,D),empty_facets,empty_facets)
-  map!(i->i+get_offset(stl,D-1),reflex_faces,reflex_faces)
-  facets,empty_facets,reflex_faces
-end
-
-function get_reflex_faces!(rfaces,stl,c_to_stlf,cell)
-  D = num_dims(stl)
-  f_to_r = get_faces(stl,D,D-1)
-  r_to_f = get_faces(stl,D-1,D)
-  rc = array_cache(f_to_r)
-  fc = array_cache(r_to_f)
-  empty!(rfaces)
-  for f in c_to_stlf[cell]
-    for r in getindex!(rc,f_to_r,f)
-      facets = getindex!(fc,r_to_f,r)
-      r += get_offset(stl,D-2)
-      if r ∉ rfaces && all( i -> i ∈ c_to_stlf[cell], facets )
-        push!(rfaces,r)
+  rf_offset = get_offset(stl,D-1)
+  f_offset = get_offset(stl,D)
+  for f in facets
+    has_coplanars(surf.metadata,f) || continue
+    contains_coplanars(surf.metadata,f) || continue
+    for rf in get_faces(stl,D,D-1)[f-f_offset]
+      rf += rf_offset
+      rf ∉ reflex_faces || continue
+      has_original_reflex_face(surf,rf,empty=false) || continue
+      for neig_f in get_faces(stl,D-1,D)[rf-rf_offset]
+        neig_f += f_offset
+        neig_f ∉ facets || continue
+        if has_original_facet(surf,neig_f,empty=true)
+          if neig_f ∈ empty_facets
+            for e in get_faces(stl,D,D-1)[neig_f-f_offset]
+              e += rf_offset
+              e ≠ rf || continue
+              for neig_neig_f in get_faces(stl,D-1,D)[e-rf_offset]
+                neig_neig_f += f_offset
+                neig_neig_f ≠ neig_f || continue
+                neig_neig_f ∉ facets || continue
+                if has_original_facet(surf,neig_neig_f,empty=true)
+                  @notimplementedif neig_neig_f ∈ empty_facets
+                  push!(facets,neig_neig_f)
+                end
+              end
+            end
+          else
+            push!(facets,neig_f)
+          end
+        end
       end
     end
   end
-  rfaces
+  facets
 end
+
+# decompose: the split by one reflex edge
+
+function _split_reflex_face(
+  S,K,
+  surf::Polyhedron,
+  cell::Polyhedron,
+  stl::STL,
+  reflex_face::Integer,
+  empty_facets::AbstractVector)
+
+  D = num_dims(stl)
+  rface_offset = get_offset(stl,D-1)
+  facet_offset = get_offset(stl,D)
+  neig_facets = get_faces(stl,D-1,D)[reflex_face-rface_offset]
+  if !any(i->has_original_facet(surf,i+facet_offset),neig_facets) ||
+     !has_original_reflex_face(surf,reflex_face,empty=false)
+
+    Sr,Kr = [surf],[cell]
+  else
+    @notimplementedif count(in(empty_facets),neig_facets) > 1
+    cond =
+      f->!has_original_facet(surf,f+facet_offset) ||
+        f+facet_offset∈empty_facets
+    j = findfirst(cond,neig_facets)
+    !isnothing(j) || error("Degenerated facet or sharp edge")
+    missing_facet = neig_facets[j] + facet_offset
+    _surf = _one_face_polyhedron(surf,missing_facet)
+    j = findfirst(i->isnothing(i)||!has_facets(i),S)
+    Sr,Kr = [surf,surf],K
+    Sr[j] = _surf
+  end
+  Sr,Kr
+end
+
+function _one_face_polyhedron(poly::Polyhedron,face::Integer)
+  v_to_f = get_metadata(poly).vertex_to_original_faces
+  nodes = Int32[]
+  for v in 1:num_vertices(poly)
+    isactive(poly,v) || continue
+    if face ∈ v_to_f[v]
+      push!(nodes,v)
+    end
+  end
+  sort!(nodes)
+  r = restrict(poly,nodes)
+  for v in 1:num_vertices(r)
+    r.metadata.vertex_to_original_faces[v] = [face]
+  end
+  r
+end
+
+# refine: the connected parts of the surface, coloured by which ones face each other
 
 function colour_facing_facets(poly::Polyhedron,facets,part_to_facets;inside)
   length(part_to_facets) > 1 || return [facets]
@@ -344,146 +498,4 @@ function is_facet_in_facet(poly::Polyhedron,facet,plane;inside,atol=0)
   ( smin ≥ 0 && smax ≥ atol ) && return !inside
   ( smin ≤ 0 && smax ≤ -atol ) && return inside
   false
-end
-
-function is_reflex(poly::Polyhedron,stl::STL,reflex_face;inside)
-  Dc = num_dims(stl)
-  rf = reflex_face - get_offset(stl,Dc-1)
-  length(get_faces(stl,Dc-1,Dc)[rf]) == 2 || return false
-  f1 = get_faces(stl,Dc-1,Dc)[rf][1] + get_offset(stl,Dc)
-  f2 = get_faces(stl,Dc-1,Dc)[rf][2] + get_offset(stl,Dc)
-  has_plane(poly.metadata,f1) || return false
-  has_plane(poly.metadata,f2) || return false
-  is_facet_in_facet(poly,f1,f2;inside) || return true
-  is_facet_in_facet(poly,f2,f1;inside) || return true
-  false
-end
-
-function filter_face_planes(
-  stl::STL,
-  reflex_planes::AbstractVector,
-  reflex_faces::AbstractVector{<:Integer},
-  facet_planes::AbstractVector,
-  facets::AbstractVector{<:Integer})
-
-  Dc = num_dims(stl)
-  Πr = view(reflex_planes,reflex_faces .- get_offset(stl,Dc-1))
-  Πf = view(facet_planes,facets .- get_offset(stl,Dc))
-  lazy_append(Πr,Πf),lazy_append(reflex_faces,facets)
-end
-
-"""
-    surface_plane_list(stl,reflex_planes,reflex_faces,facet_planes,facets) -> PlaneList
-
-  The planes of the surface that cut a background cell: the bisector planes of the edges
-  `reflex_faces` and the planes of `facets`, both given by their face id in `stl`, which is
-  also the id of their plane.
-"""
-function surface_plane_list(stl::STL,reflex_planes,reflex_faces,facet_planes,facets)
-  planes,ids = filter_face_planes(stl,reflex_planes,reflex_faces,facet_planes,facets)
-  PlaneList(collect(Int32,ids),identity.(planes),fill(true,length(ids)))
-end
-
-function _clear_empty_facets!(facets::Vector,empty_facets::Vector)
-  if length(facets) > 1
-    ids = findall(in(empty_facets),facets)
-    if length(ids) < length(facets)
-      deleteat!(facets,ids)
-    end
-  end
-  facets
-end
-
-function _add_missing_facets(
-  surf::Polyhedron,
-  stl::STL,
-  facets,
-  reflex_faces,
-  empty_facets)
-
-  D = num_dims(stl)
-  rf_offset = get_offset(stl,D-1)
-  f_offset = get_offset(stl,D)
-  for f in facets
-    has_coplanars(surf.metadata,f) || continue
-    contains_coplanars(surf.metadata,f) || continue
-    for rf in get_faces(stl,D,D-1)[f-f_offset]
-      rf += rf_offset
-      rf ∉ reflex_faces || continue
-      has_original_reflex_face(surf,rf,empty=false) || continue
-      for neig_f in get_faces(stl,D-1,D)[rf-rf_offset]
-        neig_f += f_offset
-        neig_f ∉ facets || continue
-        if has_original_facet(surf,neig_f,empty=true)
-          if neig_f ∈ empty_facets
-            for e in get_faces(stl,D,D-1)[neig_f-f_offset]
-              e += rf_offset
-              e ≠ rf || continue
-              for neig_neig_f in get_faces(stl,D-1,D)[e-rf_offset]
-                neig_neig_f += f_offset
-                neig_neig_f ≠ neig_f || continue
-                neig_neig_f ∉ facets || continue
-                if has_original_facet(surf,neig_neig_f,empty=true)
-                  @notimplementedif neig_neig_f ∈ empty_facets
-                  push!(facets,neig_neig_f)
-                end
-              end
-            end
-          else
-            push!(facets,neig_f)
-          end
-        end
-      end
-    end
-  end
-  facets
-end
-
-function _split_reflex_face(
-  S,K,
-  surf::Polyhedron,
-  cell::Polyhedron,
-  stl::STL,
-  reflex_face::Integer,
-  empty_facets::AbstractVector)
-
-  D = num_dims(stl)
-  rface_offset = get_offset(stl,D-1)
-  facet_offset = get_offset(stl,D)
-  neig_facets = get_faces(stl,D-1,D)[reflex_face-rface_offset]
-  if !any(i->has_original_facet(surf,i+facet_offset),neig_facets) ||
-     !has_original_reflex_face(surf,reflex_face,empty=false)
-
-    Sr,Kr = [surf],[cell]
-  else
-    @notimplementedif count(in(empty_facets),neig_facets) > 1
-    cond =
-      f->!has_original_facet(surf,f+facet_offset) ||
-        f+facet_offset∈empty_facets
-    j = findfirst(cond,neig_facets)
-    !isnothing(j) || error("Degenerated facet or sharp edge")
-    missing_facet = neig_facets[j] + facet_offset
-    _surf = _one_face_polyhedron(surf,missing_facet)
-    j = findfirst(i->isnothing(i)||!has_facets(i),S)
-    Sr,Kr = [surf,surf],K
-    Sr[j] = _surf
-  end
-  Sr,Kr
-end
-
-function _one_face_polyhedron(poly::Polyhedron,face::Integer)
-  v_to_f = get_metadata(poly).vertex_to_original_faces
-  nodes = Int32[]
-  for v in 1:num_vertices(poly)
-    isactive(poly,v) || continue
-    if face ∈ v_to_f[v]
-      push!(nodes,v)
-    end
-  end
-  sort!(nodes)
-  r = restrict(poly,nodes)
-  for v in 1:num_vertices(r)
-    r.metadata.vertex_to_original_faces[v] = [face]
-  end
-  r
 end

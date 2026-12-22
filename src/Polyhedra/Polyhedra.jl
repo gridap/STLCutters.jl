@@ -4,20 +4,9 @@
 # vertex to every plane. Construction (from a cell, from a surface), copies, restriction,
 # measures and queries.
 
+# The data a polyhedron carries to be clipped, and its construction
+
 const OPEN = -1
-
-function GeneralPolytope{D}(t::GridTopology{Dc,D};metadata=nothing) where {Dc,D}
-  graph = compute_graph(t)
-  X = get_vertex_coordinates(t)
-  isopen = is_open_surface(t)
-  p = GeneralPolytope{D}(X,graph;isopen,metadata)
-  set_polytope_data!(p,t,metadata)
-  p
-end
-
-function set_polytope_data!(p::GeneralPolytope,t::GridTopology,::Nothing)
-  p
-end
 
 """
     PolyhedronData
@@ -48,6 +37,15 @@ struct ClipPolytopeData end
 
 const clipping = ClipPolytopeData()
 
+function GeneralPolytope{D}(t::GridTopology{Dc,D};metadata=nothing) where {Dc,D}
+  graph = compute_graph(t)
+  X = get_vertex_coordinates(t)
+  isopen = is_open_surface(t)
+  p = GeneralPolytope{D}(X,graph;isopen,metadata)
+  set_polytope_data!(p,t,metadata)
+  p
+end
+
 function GeneralPolytope{D}(
     vertices::Vector{<:Point},
     graph::Vector{Vector{Int32}},
@@ -56,6 +54,10 @@ function GeneralPolytope{D}(
 
   data = polyhedron_data(length(vertices))
   GeneralPolytope{D}(vertices,graph,isopen,data)
+end
+
+function set_polytope_data!(p::GeneralPolytope,t::GridTopology,::Nothing)
+  p
 end
 
 function set_polytope_data!(p::GeneralPolytope,t::GridTopology,::ClipPolytopeData)
@@ -67,43 +69,107 @@ function generate_polytope_data(p::Polytope,::ClipPolytopeData)
   polyhedron_data(p)
 end
 
-function surface(poly::Polyhedron{3})
-  X,T = simplexify_surface(poly)
-  p = TRI
-  c = array_cache(T)
-  !isempty(T) || return 0.0
-  sum( i -> measure(get_cell!(c,X,T,p,i)), 1:length(T) )
+function polyhedron_data(num_vertices::Integer)
+  v_to_Π = [ Int32[] for _ in 1:num_vertices ]
+  v_to_of = [ Int32[] for _ in 1:num_vertices ]
+  v_to_v = collect(1:num_vertices)
+  v_to_e = fill((UNSET,UNSET),num_vertices)
+  Π_to_v_to_d = Vector{Int32}[]
+  Π_to_rΠ = Int32[]
+  Π_to_id = Int32[]
+  args = v_to_Π, v_to_of, v_to_v, v_to_e, Π_to_v_to_d, Π_to_rΠ, Π_to_id
+  PolyhedronData(args...)
 end
 
-function surface(poly::Polyhedron{3},stl::GridTopology)
-  X,T = simplexify_boundary(poly,stl)
-  p = TRI
-  c = array_cache(T)
-  !isempty(T) || return 0.0
-  sum( i -> measure(get_cell!(c,X,T,p,i)), 1:length(T) )
+function polyhedron_data(p::Polytope)
+  v_to_Π = map( i-> Int32.(i), -get_faces(p,0,num_dims(p)-1) )
+  v_to_of = [ Int32[] for _ in 1:num_vertices(p) ]
+  v_to_v = Int32.(collect(1:num_vertices(p)))
+  v_to_e = fill((Int32(UNSET),Int32(UNSET)),num_vertices(p))
+  Π_to_v_to_d = Vector{Int32}[]
+  Π_to_rΠ = Int32[]
+  Π_to_id = Int32[]
+  args = v_to_Π, v_to_of, v_to_v, v_to_e, Π_to_v_to_d, Π_to_rΠ, Π_to_id
+  PolyhedronData(args...)
 end
 
-function surface(polys::AbstractVector{<:Polyhedron},args...)
-  s = 0.0
-  for p in polys
-    s += surface(p,args...)
+function set_original_faces!(p::Polyhedron,a...)
+  set_original_faces!(get_metadata(p),a...)
+  p
+end
+
+function set_original_faces!(data::PolyhedronData,stl::GridTopology)
+  Dc = num_dims(stl)
+  v_to_f = data.vertex_to_original_faces
+  for d in 0:Dc
+    offset = get_offset(stl,d)
+    _v_to_f = get_faces(stl,0,d)
+    c = array_cache(_v_to_f)
+    for v in 1:length(v_to_f)
+      append!( v_to_f[v], map( i -> i.+offset, getindex!(c,_v_to_f,v) ) )
+    end
   end
-  s
+  data
 end
 
-function volume(poly::Polyhedron{3})
-  X,T = simplexify_interior(poly)
-  p = TET
-  c = array_cache(T)
-  sum( i -> measure(get_cell!(c,X,T,p,i)), 1:length(T) )
-end
-
-function volume(polys::AbstractVector{<:Polyhedron},args...)
-  v = 0.0
-  for p in polys
-    v += volume(p,args...)
+function compute_graph(stl::GridTopology{2})
+  @notimplementedif only(get_polytopes(stl)) ≠ TRI
+  D = 2
+  v_to_e = get_faces(stl,0,1)
+  v_to_f = get_faces(stl,0,D)
+  f_to_v = get_faces(stl,D,0)
+  ec = array_cache(v_to_e)
+  fc = array_cache(v_to_f)
+  vc = array_cache(f_to_v)
+  graph = [ Int32[] for _ in 1:num_vertices(stl) ]
+  for v in 1:num_vertices(stl)
+    vfacets = getindex!(fc,v_to_f,v)
+    !isempty(vfacets) || continue
+    f0 = first(vfacets)
+    fnext = f0
+    while true
+      i = findfirst(isequal(v), getindex!(vc,f_to_v,fnext) )
+      inext = i == D+1 ? 1 : i+1
+      vnext = getindex!(vc,f_to_v,fnext)[inext]
+      push!(graph[v],vnext)
+      faces = getindex!(fc,v_to_f,vnext)
+      i = findfirst( f -> f ≠ fnext && v ∈ getindex!(vc,f_to_v,f), faces )
+      fnext = isnothing(i) ? UNSET : faces[i]
+      fnext ≠ UNSET || break
+      fnext ≠ f0 || break
+    end
+    if fnext == UNSET
+      n_edges = length( getindex!(ec,v_to_e,v) )
+      if length(graph[v]) < n_edges
+        v0 = first(graph[v])
+        fnext = f0
+        while fnext ≠ UNSET
+          i = findfirst(isequal(v), getindex!(vc,f_to_v,fnext) )
+          inext = i == 1 ? D+1 : i-1
+          vnext = getindex!(vc,f_to_v,fnext)[inext]
+          pushfirst!(graph[v],vnext)
+          faces = getindex!(fc,v_to_f,vnext)
+          i = findfirst( f -> f ≠ fnext && v ∈ getindex!(vc,f_to_v,f), faces )
+          fnext = isnothing(i) ? UNSET : faces[i]
+        end
+        @assert length(graph[v]) == n_edges
+      end
+      push!(graph[v],OPEN)
+    end
   end
-  v
+  check_polytope_graph(graph) || error("Unable to build vertex-edge graph")
+  graph
+end
+
+function add_open_vertices!(graph,poly::Polyhedron)
+  if isopen(poly)
+    for v in num_vertices(poly)+1:length(graph)
+      if UNSET ∉ graph[v]
+        push!(graph[v],graph[v][end])
+        graph[v][end-1] = OPEN
+      end
+    end
+  end
 end
 
 function restrict(poly::Polyhedron,stl::GridTopology,stl_facets)
@@ -144,17 +210,114 @@ function restrict(data::PolyhedronData,nodes)
   PolyhedronData(args...)
 end
 
-function writevtk(p::Polyhedron,filename;kwargs...)
-  writevtk(edge_mesh(p),filename;kwargs...)
+# Copies and compaction
+
+function Base.copy(data::PolyhedronData)
+  v_to_Π = copy(data.vertex_to_planes)
+  v_to_of = copy(data.vertex_to_original_faces)
+  v_to_pv = copy(data.vertex_to_parent_vertex)
+  v_to_pe = copy(data.vertex_to_parent_edge)
+  Π_to_v_to_dist = _copy(data.plane_to_vertex_to_distances)
+  Π_to_ref_Π = copy(data.plane_to_ref_plane)
+  Π_to_id = copy(data.plane_to_ids)
+  args = v_to_Π, v_to_of, v_to_pv, v_to_pe, Π_to_v_to_dist, Π_to_ref_Π, Π_to_id
+  PolyhedronData(args...)
 end
 
-function writevtk(ps::Array{<:Polyhedron},filename)
-  for (i,p) in enumerate(ps)
-    writevtk(p,filename*"$i")
-  end
+function _copy(a::AbstractVector{<:AbstractVector})
+  [ copy(i) for i in a ]
 end
+
+"""
+    copy_with_room(data::PolyhedronData,n::Integer)
+
+  A copy of `data` (as `copy(data)`) whose per-vertex arrays can take `n` more vertices
+  without being reallocated.
+"""
+function copy_with_room(data::PolyhedronData,n::Integer)
+  with_room(a) = append!( sizehint!(empty(a),length(a)+n), a )
+  v_to_Π = with_room(data.vertex_to_planes)
+  v_to_of = with_room(data.vertex_to_original_faces)
+  v_to_pv = with_room(data.vertex_to_parent_vertex)
+  v_to_pe = with_room(data.vertex_to_parent_edge)
+  Π_to_v_to_dist = map(with_room,data.plane_to_vertex_to_distances)
+  Π_to_ref_Π = copy(data.plane_to_ref_plane)
+  Π_to_id = copy(data.plane_to_ids)
+  args = v_to_Π, v_to_of, v_to_pv, v_to_pe, Π_to_v_to_dist, Π_to_ref_Π, Π_to_id
+  PolyhedronData(args...)
+end
+
+function compact!(p::Polyhedron)
+  ids = findall(i->!isactive(p,i),1:num_vertices(p))
+  old_to_new = fill(UNSET,num_vertices(p))
+  new = 0
+  for i in 1:num_vertices(p)
+    isactive(p,i) || continue
+    new += 1
+    old = i
+    old_to_new[old] = new
+  end
+  vertices = get_vertex_coordinates(p)
+  graph = get_graph(p)
+  deleteat!(vertices,ids)
+  deleteat!(graph,ids)
+  f = i -> i ∈ (OPEN,UNSET) ? i : old_to_new[i]
+  map!(i->map!(f,i,i),graph,graph)
+  compact!(p.metadata,ids,old_to_new)
+  p
+end
+
+function compact!(data::PolyhedronData,ids,old_to_new)
+  v_to_Π = data.vertex_to_planes
+  v_to_of = data.vertex_to_original_faces
+  v_to_pv = data.vertex_to_parent_vertex
+  v_to_pe = data.vertex_to_parent_edge
+  Π_to_v_to_dist = data.plane_to_vertex_to_distances
+  Π_to_ref_Π = data.plane_to_ref_plane
+  Π_to_id = data.plane_to_ids
+
+  deleteat!(v_to_Π,ids)
+  deleteat!(v_to_of,ids)
+  deleteat!(v_to_pv,ids)
+  for (i,pv) in enumerate(v_to_pv)
+    if old_to_new[pv] == UNSET
+      old_to_new[pv] = i
+    end
+    v_to_pv[i] = old_to_new[pv]
+  end
+  deleteat!(v_to_pe,ids)
+  f = i -> i == UNSET ? i : old_to_new[i]
+  for (i,pe) in enumerate(v_to_pe)
+    v_to_pe[i] = (f(pe[1]),f(pe[2]))
+  end
+  for v_to_dist in Π_to_v_to_dist
+    deleteat!(v_to_dist,ids)
+  end
+  data
+end
+
+# Planes and distances of a polyhedron
 
 get_vertex_to_planes(a::PolyhedronData) = a.vertex_to_planes
+
+function get_plane_distances(data::PolyhedronData)
+  data.plane_to_vertex_to_distances
+end
+
+function get_plane_distances(data::PolyhedronData,Π)
+  i = findfirst(isequal(Π),get_plane_ids(data))
+  get_plane_distances(data)[i]
+end
+
+function get_plane_ids(data::PolyhedronData)
+  data.plane_to_ids
+end
+
+function has_plane(data::PolyhedronData,Π)
+  Π ∈ get_plane_ids(data)
+end
+
+# The faces of the surface a polyhedron comes from
 
 function get_original_reflex_faces(p::Polyhedron{D},stl::GridTopology;empty=true) where D
   get_original_faces(p,stl,Val{D-2}();empty)
@@ -277,228 +440,45 @@ end
 
 has_facets(p::Polyhedron{D}) where D = has_faces(p,Val{D-1}())
 
-function get_plane_distances(data::PolyhedronData)
-  data.plane_to_vertex_to_distances
+# Geometry and output
+
+function surface(poly::Polyhedron{3})
+  X,T = simplexify_surface(poly)
+  p = TRI
+  c = array_cache(T)
+  !isempty(T) || return 0.0
+  sum( i -> measure(get_cell!(c,X,T,p,i)), 1:length(T) )
 end
 
-function get_plane_distances(data::PolyhedronData,Π)
-  i = findfirst(isequal(Π),get_plane_ids(data))
-  get_plane_distances(data)[i]
+function surface(poly::Polyhedron{3},stl::GridTopology)
+  X,T = simplexify_boundary(poly,stl)
+  p = TRI
+  c = array_cache(T)
+  !isempty(T) || return 0.0
+  sum( i -> measure(get_cell!(c,X,T,p,i)), 1:length(T) )
 end
 
-function get_plane_ids(data::PolyhedronData)
-  data.plane_to_ids
-end
-
-function has_plane(data::PolyhedronData,Π)
-  Π ∈ get_plane_ids(data)
-end
-
-function compact!(p::Polyhedron)
-  ids = findall(i->!isactive(p,i),1:num_vertices(p))
-  old_to_new = fill(UNSET,num_vertices(p))
-  new = 0
-  for i in 1:num_vertices(p)
-    isactive(p,i) || continue
-    new += 1
-    old = i
-    old_to_new[old] = new
+function surface(polys::AbstractVector{<:Polyhedron},args...)
+  s = 0.0
+  for p in polys
+    s += surface(p,args...)
   end
-  vertices = get_vertex_coordinates(p)
-  graph = get_graph(p)
-  deleteat!(vertices,ids)
-  deleteat!(graph,ids)
-  f = i -> i ∈ (OPEN,UNSET) ? i : old_to_new[i]
-  map!(i->map!(f,i,i),graph,graph)
-  compact!(p.metadata,ids,old_to_new)
-  p
+  s
 end
 
-function compact!(data::PolyhedronData,ids,old_to_new)
-  v_to_Π = data.vertex_to_planes
-  v_to_of = data.vertex_to_original_faces
-  v_to_pv = data.vertex_to_parent_vertex
-  v_to_pe = data.vertex_to_parent_edge
-  Π_to_v_to_dist = data.plane_to_vertex_to_distances
-  Π_to_ref_Π = data.plane_to_ref_plane
-  Π_to_id = data.plane_to_ids
+function volume(poly::Polyhedron{3})
+  X,T = simplexify_interior(poly)
+  p = TET
+  c = array_cache(T)
+  sum( i -> measure(get_cell!(c,X,T,p,i)), 1:length(T) )
+end
 
-  deleteat!(v_to_Π,ids)
-  deleteat!(v_to_of,ids)
-  deleteat!(v_to_pv,ids)
-  for (i,pv) in enumerate(v_to_pv)
-    if old_to_new[pv] == UNSET
-      old_to_new[pv] = i
-    end
-    v_to_pv[i] = old_to_new[pv]
+function volume(polys::AbstractVector{<:Polyhedron},args...)
+  v = 0.0
+  for p in polys
+    v += volume(p,args...)
   end
-  deleteat!(v_to_pe,ids)
-  f = i -> i == UNSET ? i : old_to_new[i]
-  for (i,pe) in enumerate(v_to_pe)
-    v_to_pe[i] = (f(pe[1]),f(pe[2]))
-  end
-  for v_to_dist in Π_to_v_to_dist
-    deleteat!(v_to_dist,ids)
-  end
-  data
-end
-
-function Base.copy(data::PolyhedronData)
-  v_to_Π = copy(data.vertex_to_planes)
-  v_to_of = copy(data.vertex_to_original_faces)
-  v_to_pv = copy(data.vertex_to_parent_vertex)
-  v_to_pe = copy(data.vertex_to_parent_edge)
-  Π_to_v_to_dist = _copy(data.plane_to_vertex_to_distances)
-  Π_to_ref_Π = copy(data.plane_to_ref_plane)
-  Π_to_id = copy(data.plane_to_ids)
-  args = v_to_Π, v_to_of, v_to_pv, v_to_pe, Π_to_v_to_dist, Π_to_ref_Π, Π_to_id
-  PolyhedronData(args...)
-end
-
-"""
-    copy_with_room(data::PolyhedronData,n::Integer)
-
-  A copy of `data` (as `copy(data)`) whose per-vertex arrays can take `n` more vertices
-  without being reallocated.
-"""
-function copy_with_room(data::PolyhedronData,n::Integer)
-  with_room(a) = append!( sizehint!(empty(a),length(a)+n), a )
-  v_to_Π = with_room(data.vertex_to_planes)
-  v_to_of = with_room(data.vertex_to_original_faces)
-  v_to_pv = with_room(data.vertex_to_parent_vertex)
-  v_to_pe = with_room(data.vertex_to_parent_edge)
-  Π_to_v_to_dist = map(with_room,data.plane_to_vertex_to_distances)
-  Π_to_ref_Π = copy(data.plane_to_ref_plane)
-  Π_to_id = copy(data.plane_to_ids)
-  args = v_to_Π, v_to_of, v_to_pv, v_to_pe, Π_to_v_to_dist, Π_to_ref_Π, Π_to_id
-  PolyhedronData(args...)
-end
-
-function edge_mesh(p::Polyhedron)
-  edge_to_vertices = Vector{Int32}[]
-  for v in 1:num_vertices(p)
-    for vneig in get_graph(p)[v]
-      if vneig > v
-        push!(edge_to_vertices,[v,vneig])
-      end
-    end
-  end
-  X = get_vertex_coordinates(p)
-  T = Table(edge_to_vertices)
-  UnstructuredGrid(X,T,[SEG2],fill(1,length(T)))
-end
-
-function compute_graph(stl::GridTopology{2})
-  @notimplementedif only(get_polytopes(stl)) ≠ TRI
-  D = 2
-  v_to_e = get_faces(stl,0,1)
-  v_to_f = get_faces(stl,0,D)
-  f_to_v = get_faces(stl,D,0)
-  ec = array_cache(v_to_e)
-  fc = array_cache(v_to_f)
-  vc = array_cache(f_to_v)
-  graph = [ Int32[] for _ in 1:num_vertices(stl) ]
-  for v in 1:num_vertices(stl)
-    vfacets = getindex!(fc,v_to_f,v)
-    !isempty(vfacets) || continue
-    f0 = first(vfacets)
-    fnext = f0
-    while true
-      i = findfirst(isequal(v), getindex!(vc,f_to_v,fnext) )
-      inext = i == D+1 ? 1 : i+1
-      vnext = getindex!(vc,f_to_v,fnext)[inext]
-      push!(graph[v],vnext)
-      faces = getindex!(fc,v_to_f,vnext)
-      i = findfirst( f -> f ≠ fnext && v ∈ getindex!(vc,f_to_v,f), faces )
-      fnext = isnothing(i) ? UNSET : faces[i]
-      fnext ≠ UNSET || break
-      fnext ≠ f0 || break
-    end
-    if fnext == UNSET
-      n_edges = length( getindex!(ec,v_to_e,v) )
-      if length(graph[v]) < n_edges
-        v0 = first(graph[v])
-        fnext = f0
-        while fnext ≠ UNSET
-          i = findfirst(isequal(v), getindex!(vc,f_to_v,fnext) )
-          inext = i == 1 ? D+1 : i-1
-          vnext = getindex!(vc,f_to_v,fnext)[inext]
-          pushfirst!(graph[v],vnext)
-          faces = getindex!(fc,v_to_f,vnext)
-          i = findfirst( f -> f ≠ fnext && v ∈ getindex!(vc,f_to_v,f), faces )
-          fnext = isnothing(i) ? UNSET : faces[i]
-        end
-        @assert length(graph[v]) == n_edges
-      end
-      push!(graph[v],OPEN)
-    end
-  end
-  check_polytope_graph(graph) || error("Unable to build vertex-edge graph")
-  graph
-end
-
-function set_original_faces!(p::Polyhedron,a...)
-  set_original_faces!(get_metadata(p),a...)
-  p
-end
-
-function polyhedron_data(num_vertices::Integer)
-  v_to_Π = [ Int32[] for _ in 1:num_vertices ]
-  v_to_of = [ Int32[] for _ in 1:num_vertices ]
-  v_to_v = collect(1:num_vertices)
-  v_to_e = fill((UNSET,UNSET),num_vertices)
-  Π_to_v_to_d = Vector{Int32}[]
-  Π_to_rΠ = Int32[]
-  Π_to_id = Int32[]
-  args = v_to_Π, v_to_of, v_to_v, v_to_e, Π_to_v_to_d, Π_to_rΠ, Π_to_id
-  PolyhedronData(args...)
-end
-
-function polyhedron_data(p::Polytope)
-  v_to_Π = map( i-> Int32.(i), -get_faces(p,0,num_dims(p)-1) )
-  v_to_of = [ Int32[] for _ in 1:num_vertices(p) ]
-  v_to_v = Int32.(collect(1:num_vertices(p)))
-  v_to_e = fill((Int32(UNSET),Int32(UNSET)),num_vertices(p))
-  Π_to_v_to_d = Vector{Int32}[]
-  Π_to_rΠ = Int32[]
-  Π_to_id = Int32[]
-  args = v_to_Π, v_to_of, v_to_v, v_to_e, Π_to_v_to_d, Π_to_rΠ, Π_to_id
-  PolyhedronData(args...)
-end
-
-function add_open_vertices!(graph,poly::Polyhedron)
-  if isopen(poly)
-    for v in num_vertices(poly)+1:length(graph)
-      if UNSET ∉ graph[v]
-        push!(graph[v],graph[v][end])
-        graph[v][end-1] = OPEN
-      end
-    end
-  end
-end
-
-function _copy(a::AbstractVector{<:AbstractVector})
-  [ copy(i) for i in a ]
-end
-
-function set_original_faces!(data::PolyhedronData,stl::GridTopology)
-  Dc = num_dims(stl)
-  v_to_f = data.vertex_to_original_faces
-  for d in 0:Dc
-    offset = get_offset(stl,d)
-    _v_to_f = get_faces(stl,0,d)
-    c = array_cache(_v_to_f)
-    for v in 1:length(v_to_f)
-      append!( v_to_f[v], map( i -> i.+offset, getindex!(c,_v_to_f,v) ) )
-    end
-  end
-  data
-end
-
-function next_vertex(p::Polyhedron,vprevious::Integer,vcurrent::Integer)
-  i = findfirst( isequal(vprevious), get_graph(p)[vcurrent] )
-  i = ( i % length( get_graph(p)[vcurrent] ) ) + 1
-  get_graph(p)[vcurrent][ i ]
+  v
 end
 
 function get_bounding_box(cell::Polyhedron)
@@ -518,4 +498,34 @@ function has_intersection(cell::Polyhedron,v::Point)
   all( Tuple(pmin) .< Tuple(v) ) || return false
   all( Tuple(pmax) .> Tuple(v) ) || return false
   true
+end
+
+function next_vertex(p::Polyhedron,vprevious::Integer,vcurrent::Integer)
+  i = findfirst( isequal(vprevious), get_graph(p)[vcurrent] )
+  i = ( i % length( get_graph(p)[vcurrent] ) ) + 1
+  get_graph(p)[vcurrent][ i ]
+end
+
+function edge_mesh(p::Polyhedron)
+  edge_to_vertices = Vector{Int32}[]
+  for v in 1:num_vertices(p)
+    for vneig in get_graph(p)[v]
+      if vneig > v
+        push!(edge_to_vertices,[v,vneig])
+      end
+    end
+  end
+  X = get_vertex_coordinates(p)
+  T = Table(edge_to_vertices)
+  UnstructuredGrid(X,T,[SEG2],fill(1,length(T)))
+end
+
+function writevtk(p::Polyhedron,filename;kwargs...)
+  writevtk(edge_mesh(p),filename;kwargs...)
+end
+
+function writevtk(ps::Array{<:Polyhedron},filename)
+  for (i,p) in enumerate(ps)
+    writevtk(p,filename*"$i")
+  end
 end
