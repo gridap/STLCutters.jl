@@ -11,16 +11,18 @@ if length(ARGS)==1
 end
 
 mpidir = @__DIR__
-testdir = joinpath(mpidir,"..")
-repodir = joinpath(testdir,"..","..")
+
+# The MPI processes run in the environment of the tests (not the package's own): it has
+# the test-only dependencies (MPI).
+project = Base.active_project()
 
 function run_driver(procs,file,sysimage)
   mpiexec() do cmd
     if sysimage!=nothing
        extra_args="-J$(sysimage)"
-       run(`$cmd -n $procs $(Base.julia_cmd()) $(extra_args) --project=$repodir $(joinpath(mpidir,file))`)
+       run(`$cmd -n $procs $(Base.julia_cmd()) $(extra_args) --project=$project $(joinpath(mpidir,file))`)
     else
-       run(`$cmd -n $procs $(Base.julia_cmd()) --project=$repodir $(joinpath(mpidir,file))`)
+       run(`$cmd -n $procs $(Base.julia_cmd()) --project=$project $(joinpath(mpidir,file))`)
     end
     @test true
   end

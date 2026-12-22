@@ -6,16 +6,6 @@ using Gridap
 using GridapEmbedded
 using Gridap.ReferenceFEs
 
-const ENABLE_MKL = haskey(ENV,"ENABLE_MKL")
-
-if ENABLE_MKL
-  import Pkg
-  Pkg.add("GridapPardiso")
-  Pkg.add("SparseMatricesCSR")
-  using GridapPardiso
-  using SparseMatricesCSR
-end
-
 function main(filename;n,output=nothing)
 
   geo = STLGeometry( filename )
@@ -94,16 +84,8 @@ function main(filename;n,output=nothing)
 
   l((v,q)) = 0
 
-  if ENABLE_MKL
-    assem = SparseMatrixAssembler(SparseMatrixCSR{1,Float64,Int},Vector{Float64},X,Y)
-    op = AffineFEOperator(a,l,X,Y,assem)
-    ls = PardisoSolver()
-    solver = LinearFESolver(ls)
-    uh,ph = solve(solver,op)
-  else
-    op = AffineFEOperator(a,l,X,Y)
-    uh,ph = solve(op)
-  end
+  op = AffineFEOperator(a,l,X,Y)
+  uh,ph = solve(op)
 
   ph = project(ph,Ωa,dΩ,Float64,k,aggregates)
 
