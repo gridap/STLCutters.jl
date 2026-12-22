@@ -86,11 +86,40 @@ export get_bounding_box
 export check_requisites
 export download_thingi10k
 
-include("SimplexFaces.jl")
-include("STLs.jl")
-include("Polyhedra.jl")
-include("SubTriangulations.jl")
+# Geometry primitives: simplices and planes as values, distances, predicates
+include("Geometry/Faces.jl")
+include("Geometry/Planes.jl")
+include("Geometry/Distances.jl")
+include("Geometry/Intersections.jl")
 
+# The surface: topology, files, repair, checks, planes
+include("Surfaces/STLTopologies.jl")
+include("Surfaces/Grids.jl")
+include("Surfaces/STLFiles.jl")
+include("Surfaces/STLRepair.jl")
+include("Surfaces/STLChecks.jl")
+include("Surfaces/SurfacePlanes.jl")
+
+# STL facets near each background cell
+include("CandidateSearch.jl")
+
+# Polyhedra: data, clipping by planes, simplexification
+include("Polyhedra/Polyhedra.jl")
+include("Polyhedra/PlaneData.jl")
+include("Polyhedra/Clipping.jl")
+include("Polyhedra/Simplexify.jl")
+include("Polyhedra/KdTrees.jl")
+
+# The cut of one background cell
+include("CellCuts/CellCuts.jl")
+include("CellCuts/CoplanarPlanes.jl")
+
+# The cut of the whole background as simplicial grids
+include("SubTriangulations/SubTriangulations.jl")
+include("SubTriangulations/SubMeshes.jl")
+include("SubTriangulations/InOut.jl")
+
+# Gridap interfaces
 include("Embedded.jl")
 include("Distributed.jl")
 
