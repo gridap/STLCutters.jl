@@ -24,6 +24,8 @@ using Gridap.Geometry: get_face_to_parent_face
 using Gridap.Geometry: get_cell_to_parent_cell
 using Gridap.ReferenceFEs: check_polytope_graph
 using Gridap.ReferenceFEs: get_graph
+using Gridap.ReferenceFEs: get_facet_normal
+using Gridap.ReferenceFEs: signed_volume
 using Gridap.ReferenceFEs: get_metadata
 using Gridap.ReferenceFEs: isactive
 using Gridap.ReferenceFEs: point_eltype
@@ -110,6 +112,7 @@ include("PlaneLists.jl")
 include("Polyhedra/Polyhedra.jl")
 include("Polyhedra/PlaneData.jl")
 include("Polyhedra/Clipping.jl")
+include("Polyhedra/ConvexDecomposition.jl")
 include("Polyhedra/Simplexify.jl")
 include("Polyhedra/KdTrees.jl")
 

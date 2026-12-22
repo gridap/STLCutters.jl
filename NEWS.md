@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `convex_decomposition(p)` (not exported): pieces of a polygon or polyhedron, with faces that need not be convex, whose connected components are convex; and `reflex_faces(p)`, the reflex vertices or edges of `p` with the planes that bisect them.
 - `split`, `clip` and `compute_distances!` work on polytopes of any dimension (`GeneralPolytope`): polygons are split by lines as polyhedra by planes. The pieces of a polygon keep its orientation (the neighbours of every vertex are previous and next).
 
 ### Changed
