@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Polytopes can be clipped keeping track of everything each cut point lies on (`metadata=tracking`, `PolyhedronData{PointIncidences}`): a vertex created at a vertex lying on the cutting plane keeps all the planes and original faces of that vertex. The default (`metadata=clipping`, `EdgeIncidences`) is the behaviour so far, which the STL cut needs.
 - `interior_quadrature(trian, degree)` (not exported): the same for a triangulation of a polytopal model (cells, boundary, skeleton), as a `CellQuadrature`: `dΩ = Measure(interior_quadrature(Ω, degree))`.
 - `interior_quadrature(p, degree)` (not exported): quadrature on a polygon (in the plane, or in space as a face of a polyhedron) or polyhedron, convex or not, with all its points inside and no negative weight (Gridap's quadrature on a polyhedron has signed weights and points outside when the polyhedron is not star-shaped from its first vertex); and `interior_simplices(p)`, the simplices it is built on.
 - `convex_decomposition(p)` (not exported): pieces of a polygon or polyhedron, with faces that need not be convex, whose connected components are convex; and `reflex_faces(p)`, the reflex vertices or edges of `p` with the planes that bisect them.

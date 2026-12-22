@@ -7,9 +7,9 @@ module PolygonClipTests
 using Test
 using Gridap
 using Gridap.ReferenceFEs
-using Gridap.ReferenceFEs: GeneralPolytope, get_graph, isactive
+using Gridap.ReferenceFEs: GeneralPolytope, get_graph, get_metadata, isactive
 using STLCutters
-using STLCutters: Plane, clip, clipping, compute_distances!
+using STLCutters: Plane, clip, clipping, tracking, compute_distances!
 
 # Polygon with the vertices `xy`, counter-clockwise
 function polygon(xy)
@@ -126,5 +126,42 @@ box = [line((-1,0),(-1,0)),line((4,0),(1,0))]
 p = with_lines(U,box)
 @test clip(p,1:2) === p
 @test clip(p,1:2,inside=false) === nothing
+
+# What a copy of a vertex on the line records (`VertexIncidences`). The square is split
+# through its vertices 1 and 3; its vertex i lies on the edges i-1 and i, here its original
+# faces (ids 1 to 4). The negative piece has the vertex 2 and a copy of the vertices 1 and
+# 3, each made on one edge: with `clipping` a copy is on that edge only, with `tracking` on
+# everything its vertex is on.
+function split_square_through_vertices(metadata)
+  n = length(square)
+  X = [ Point(Float64(x),Float64(y)) for (x,y) in square ]
+  graph = [ Int32[mod1(i-1,n),mod1(i+1,n)] for i in 1:n ]
+  p = GeneralPolytope{2}(X,graph,false,metadata)
+  for v in 1:n
+    append!(get_metadata(p).vertex_to_original_faces[v],(mod1(v-1,n),v))
+  end
+  compute_distances!(p,[line((0,0),(-1,1))],[10])
+  p⁻,p⁺ = split(p,10)
+  faces_at(q,x) = [ sort(get_metadata(q).vertex_to_original_faces[v])
+    for v in 1:num_vertices(q) if get_vertex_coordinates(q)[v] ≈ Point(x...) ]
+  planes_at(q,x) = [ sort(get_metadata(q).vertex_to_planes[v])
+    for v in 1:num_vertices(q) if get_vertex_coordinates(q)[v] ≈ Point(x...) ]
+  p⁻,p⁺,faces_at,planes_at
+end
+
+p⁻,p⁺,faces_at,planes_at = split_square_through_vertices(clipping)
+@test faces_at(p⁻,(1,0)) == [[1,2]]
+@test faces_at(p⁻,(0,0)) == [[1]]
+@test faces_at(p⁻,(1,1)) == [[2]]
+@test planes_at(p⁻,(0,0)) == [[10]]
+
+p⁻,p⁺,faces_at,planes_at = split_square_through_vertices(tracking)
+@test faces_at(p⁻,(1,0)) == [[1,2]]
+@test faces_at(p⁻,(0,0)) == [[1,4]]
+@test faces_at(p⁻,(1,1)) == [[2,3]]
+@test planes_at(p⁻,(0,0)) == [[10]]
+@test area(p⁻) ≈ 0.5 && area(p⁺) ≈ 0.5 && is_oriented(p⁻) && is_oriented(p⁺)
+# In the positive piece the vertices 1 and 3 are there themselves, next to their copies
+@test sort(faces_at(p⁺,(0,0))) == [[1,4],[1,4]]
 
 end # module

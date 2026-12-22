@@ -353,23 +353,34 @@ function _intersect(a::AbstractVector{T},b::AbstractVector{T}) where T
   r
 end
 
+# The planes (or original faces) of a vertex created on the edge (v1,v2), whose ends are at
+# the distances d1 and d2 of the cutting plane, from the `lists` of the vertices: see
+# `VertexIncidences`
+function inherited(::PolyhedronData{EdgeIncidences},lists,v1,v2,d1,d2)
+  _intersect(lists[v1],lists[v2])
+end
+
+function inherited(::PolyhedronData{PointIncidences},lists,v1,v2,d1,d2)
+  iszero(d1) ? copy(lists[v1]) : iszero(d2) ? copy(lists[v2]) : _intersect(lists[v1],lists[v2])
+end
+
 function add_vertex!(data::PolyhedronData,v1::Integer,v2::Integer,Πid::Integer)
   v_to_Π = data.vertex_to_planes
   v_to_f = data.vertex_to_original_faces
   v_to_pv = data.vertex_to_parent_vertex
   v_to_pe = data.vertex_to_parent_edge
-  Πs = _intersect( v_to_Π[v1], v_to_Π[v2] )
-  fs = _intersect( v_to_f[v1], v_to_f[v2] )
-  pe = (v_to_pv[v1],v_to_pv[v2])
-  push!( Πs, Πid )
-  push!( v_to_Π, Πs )
-  push!( v_to_f, fs )
-  push!( v_to_pe, pe)
   Π_to_v_to_d = get_plane_distances(data)
   Π_to_id = get_plane_ids(data)
   i = findfirst(isequal(Πid),Π_to_id)
   d1 = Π_to_v_to_d[i][v1]
   d2 = Π_to_v_to_d[i][v2]
+  Πs = inherited(data,v_to_Π,v1,v2,d1,d2)
+  fs = inherited(data,v_to_f,v1,v2,d1,d2)
+  pe = (v_to_pv[v1],v_to_pv[v2])
+  Πid ∈ Πs || push!( Πs, Πid )
+  push!( v_to_Π, Πs )
+  push!( v_to_f, fs )
+  push!( v_to_pe, pe)
   pv = iszero(d1) ? v_to_pv[v1] : length(v_to_pv)+1
   pv = iszero(d2) ? v_to_pv[v2] : pv
   push!(v_to_pv,pv)

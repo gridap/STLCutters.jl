@@ -9,6 +9,28 @@
 const OPEN = -1
 
 """
+    abstract type VertexIncidences
+
+  What is recorded for a vertex created by a cut at an end of its edge that lies on the
+  cutting plane (a copy of that end, at the same place), in the lists of planes and of
+  original faces of the vertices of a polytope:
+
+  * `EdgeIncidences`: the planes and faces common to both ends of the edge, as for any
+    other new vertex. The lists then say which faces of the cut polytope the vertex is a
+    corner of: what the STL cut reads the faces of its pieces from.
+  * `PointIncidences`: all the planes and faces of the end it copies. The lists then say
+    everything the point lies on, whichever piece it ends up in: what is needed to track
+    where each cut point comes from (the faces of an immersed mesh, the planes that define
+    a vertex of a conforming cut).
+
+  Chosen when the polytope is built: `metadata=clipping` (`EdgeIncidences`) or
+  `metadata=tracking` (`PointIncidences`).
+"""
+abstract type VertexIncidences end
+struct EdgeIncidences <: VertexIncidences end
+struct PointIncidences <: VertexIncidences end
+
+"""
     PolyhedronData
 
   Metadata for `Gridap.ReferenceFEs.GeneralPolytope` that serves for performing geometrical
@@ -22,8 +44,11 @@ const OPEN = -1
     * `plane_to_vertex_to_distances`: A list of distances from each plane to each vertex
     * `plane_to_ref_plane`: It maps a plane to a plane that (almost) co-planar
     * `plane_to_ids`: It maps the plane to the plane id
+
+  The parameter `I<:VertexIncidences` says what a copy of a vertex lying on a cutting plane
+  inherits from it (see `VertexIncidences`).
 """
-struct PolyhedronData
+struct PolyhedronData{I<:VertexIncidences}
   vertex_to_planes::Vector{Vector{Int32}}
   vertex_to_original_faces::Vector{Vector{Int32}}
   vertex_to_parent_vertex::Vector{Int32}
@@ -33,9 +58,12 @@ struct PolyhedronData
   plane_to_ids::Vector{Int32}
 end
 
-struct ClipPolytopeData end
+# Requests for clipping data when a polytope is built (`metadata=clipping`), one per kind of
+# `VertexIncidences`
+struct ClipPolytopeData{I<:VertexIncidences} end
 
-const clipping = ClipPolytopeData()
+const clipping = ClipPolytopeData{EdgeIncidences}()
+const tracking = ClipPolytopeData{PointIncidences}()
 
 function GeneralPolytope{D}(t::GridTopology{Dc,D};metadata=nothing) where {Dc,D}
   graph = compute_graph(t)
@@ -50,9 +78,9 @@ function GeneralPolytope{D}(
     vertices::Vector{<:Point},
     graph::Vector{Vector{Int32}},
     isopen::Bool,
-    ::ClipPolytopeData) where D
+    ::ClipPolytopeData{I}) where {D,I}
 
-  data = polyhedron_data(length(vertices))
+  data = polyhedron_data(I,length(vertices))
   GeneralPolytope{D}(vertices,graph,isopen,data)
 end
 
@@ -65,11 +93,11 @@ function set_polytope_data!(p::GeneralPolytope,t::GridTopology,::ClipPolytopeDat
   p
 end
 
-function generate_polytope_data(p::Polytope,::ClipPolytopeData)
-  polyhedron_data(p)
+function generate_polytope_data(p::Polytope,::ClipPolytopeData{I}) where I
+  polyhedron_data(I,p)
 end
 
-function polyhedron_data(num_vertices::Integer)
+function polyhedron_data(::Type{I},num_vertices::Integer) where I
   v_to_Π = [ Int32[] for _ in 1:num_vertices ]
   v_to_of = [ Int32[] for _ in 1:num_vertices ]
   v_to_v = collect(1:num_vertices)
@@ -78,10 +106,10 @@ function polyhedron_data(num_vertices::Integer)
   Π_to_rΠ = Int32[]
   Π_to_id = Int32[]
   args = v_to_Π, v_to_of, v_to_v, v_to_e, Π_to_v_to_d, Π_to_rΠ, Π_to_id
-  PolyhedronData(args...)
+  PolyhedronData{I}(args...)
 end
 
-function polyhedron_data(p::Polytope)
+function polyhedron_data(::Type{I},p::Polytope) where I
   v_to_Π = map( i-> Int32.(i), -get_faces(p,0,num_dims(p)-1) )
   v_to_of = [ Int32[] for _ in 1:num_vertices(p) ]
   v_to_v = Int32.(collect(1:num_vertices(p)))
@@ -90,7 +118,7 @@ function polyhedron_data(p::Polytope)
   Π_to_rΠ = Int32[]
   Π_to_id = Int32[]
   args = v_to_Π, v_to_of, v_to_v, v_to_e, Π_to_v_to_d, Π_to_rΠ, Π_to_id
-  PolyhedronData(args...)
+  PolyhedronData{I}(args...)
 end
 
 function set_original_faces!(p::GeneralPolytope,a...)
@@ -207,7 +235,7 @@ function restrict(data::PolyhedronData,nodes)
   _Π_to_v_to_d = data.plane_to_vertex_to_distances
   Π_to_v_to_d = [ _Π_to_v_to_d[i][nodes] for i in 1:length(Π_to_id) ]
   args = v_to_Π, v_to_of, v_to_v, v_to_e, Π_to_v_to_d, Π_to_rΠ, Π_to_id
-  PolyhedronData(args...)
+  typeof(data)(args...)
 end
 
 # Copies and compaction
@@ -221,7 +249,7 @@ function Base.copy(data::PolyhedronData)
   Π_to_ref_Π = copy(data.plane_to_ref_plane)
   Π_to_id = copy(data.plane_to_ids)
   args = v_to_Π, v_to_of, v_to_pv, v_to_pe, Π_to_v_to_dist, Π_to_ref_Π, Π_to_id
-  PolyhedronData(args...)
+  typeof(data)(args...)
 end
 
 function _copy(a::AbstractVector{<:AbstractVector})
@@ -244,7 +272,7 @@ function copy_with_room(data::PolyhedronData,n::Integer)
   Π_to_ref_Π = copy(data.plane_to_ref_plane)
   Π_to_id = copy(data.plane_to_ids)
   args = v_to_Π, v_to_of, v_to_pv, v_to_pe, Π_to_v_to_dist, Π_to_ref_Π, Π_to_id
-  PolyhedronData(args...)
+  typeof(data)(args...)
 end
 
 function compact!(p::GeneralPolytope)
