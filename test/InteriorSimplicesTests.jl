@@ -71,6 +71,20 @@ for xy in (square,L,U,arches,M,star,comb)
   test_interior(prism(xy),in_prism(xy))
 end
 
+# Polygons in space (faces of polyhedra): the quadrature of the polygon in the plane, taken
+# to space
+for xy in (square,U,arches,M,comb,reverse(U))
+  quad = interior_quadrature(embedded_polygon(xy),3)
+  flat = interior_quadrature(polygon(xy),3)
+  @test all( ≥(-1e-14), get_weights(quad) )
+  @test sum(get_weights(quad)) ≈ sum(get_weights(flat))
+  @test all( x -> embed(flatten(x)) ≈ x && in_polygon(xy,flatten(x)...), get_coordinates(quad) )
+  for f in monomials(polygon(xy))
+    @test integrate(f∘flatten,quad) ≈ integrate(f,flat) atol=1e-12
+  end
+end
+@inferred interior_simplices(embedded_polygon(U))
+
 in_cube_without_octant(x) = all( xi -> -1e-12 ≤ xi ≤ 2+1e-12, Tuple(x) ) && !all( xi -> xi > 1+1e-12, Tuple(x) )
 test_interior(cube_without_octant(),in_cube_without_octant)
 

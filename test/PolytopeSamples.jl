@@ -5,6 +5,15 @@ using Gridap.ReferenceFEs: Polygon, polyhedron_from_faces
 
 polygon(xy) = Polygon([ Point(Float64(x),Float64(y)) for (x,y) in xy ])
 
+# The same polygon in space, on a tilted plane: `embed` takes the plane coordinates to
+# space, `flatten` back
+const plane_origin = Point(1.0,2.0,3.0)
+const plane_e1 = VectorValue(2.0,1.0,2.0)/3
+const plane_e2 = VectorValue(1.0,2.0,-2.0)/3
+embed(x) = plane_origin + x[1]*plane_e1 + x[2]*plane_e2
+flatten(x) = Point((x-plane_origin)⋅plane_e1,(x-plane_origin)⋅plane_e2)
+embedded_polygon(xy) = Polygon([ embed(Point(Float64(x),Float64(y))) for (x,y) in xy ])
+
 polyhedron(X,faces) = first(polyhedron_from_faces([Point(Float64.(x)...) for x in X],faces))
 
 # Prism with base the polygon `xy` and height 1 (oriented outwards if `xy` is

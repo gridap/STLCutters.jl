@@ -78,7 +78,8 @@ end
     reflex_faces(p::GeneralPolytope{D};tol=1e-10) -> faces, planes
 
   The reflex (D-2)-faces of `p` (local ids: vertices of a polygon, edges of a polyhedron)
-  and, for each, the plane through it that bisects its interior angle. A face is reflex if
+  and, for each, the plane through it that bisects its interior angle. For a polygon in
+  space (a face of a polyhedron), the planes are perpendicular to it. A face is reflex if
   the sine of its interior angle is below `-tol`.
 
   The decision is local to the face (the directions of its two facets there), so that the
@@ -86,21 +87,34 @@ end
 """
 function reflex_faces(p::GeneralPolytope{2};tol=1e-10)
   X,graph = get_vertex_coordinates(p),get_graph(p)
-  orientation = sign(graph_area(p))
-  outward(d) = orientation * VectorValue(d[2],-d[1])
+  normal = polygon_normal(p)
   faces,planes = Int32[],empty_planes(p)
   for v in 1:num_vertices(p)
     isactive(p,v) || continue
     previous,next = graph[v]
     d1 = normalize(X[v]-X[previous])
     d2 = normalize(X[next]-X[v])
-    if orientation * (d1[1]*d2[2]-d1[2]*d2[1]) < -tol
+    if left_turn(normal,d1,d2) < -tol
       push!(faces,v)
-      push!(planes,Plane(X[v],normalize(outward(d1)-outward(d2))))
+      push!(planes,Plane(X[v],normalize(outward(normal,d1)-outward(normal,d2))))
     end
   end
   faces,planes
 end
+
+# The normal of a polygon, around which its vertices turn to the left: a unit vector for a
+# polygon in space, ±1 for a polygon in the plane (the sign of its area). With the edge
+# directions `d1` and then `d2`, `left_turn` is the sine of the turn from one to the other,
+# and `outward(normal,d)` the direction, in the plane of the polygon, that leaves it across
+# an edge of direction `d`.
+polygon_normal(p::GeneralPolytope{2,2}) = sign(graph_area(p))
+polygon_normal(p::GeneralPolytope{2,3}) = normalize(graph_area(p))
+
+left_turn(normal::Real,d1,d2) = normal * (d1[1]*d2[2]-d1[2]*d2[1])
+left_turn(normal::VectorValue,d1,d2) = (d1×d2)⋅normal
+
+outward(normal::Real,d) = normal * VectorValue(d[2],-d[1])
+outward(normal::VectorValue,d) = d×normal
 
 function reflex_faces(p::GeneralPolytope{3};tol=1e-10)
   X = get_vertex_coordinates(p)
@@ -126,7 +140,7 @@ function reflex_faces(p::GeneralPolytope{3};tol=1e-10)
   faces,planes
 end
 
-empty_planes(p::GeneralPolytope{D}) where D = Plane{D,eltype(eltype(get_vertex_coordinates(p)))}[]
+empty_planes(p::GeneralPolytope{D,Dp,Tp}) where {D,Dp,Tp} = Plane{Dp,Tp}[]
 
 # Whether `b` comes right after `a` in the cycle of vertices
 function follows(cycle,a,b)
@@ -134,15 +148,18 @@ function follows(cycle,a,b)
   cycle[ i % length(cycle) + 1 ] == b
 end
 
-# Signed area of a polygon from its graph (neighbours = previous, next): its vertices need
-# not be in order, and it can have several components
+# Area of a polygon from its graph (neighbours = previous, next): its vertices need not be
+# in order, and it can have several components. Signed for a polygon in the plane; the area
+# vector (the area times the normal) for a polygon in space
 function graph_area(p::GeneralPolytope{2})
   X,graph = get_vertex_coordinates(p),get_graph(p)
-  area = zero(eltype(eltype(X)))
+  area = zero(cross_product(first(X),first(X)))
   for v in 1:num_vertices(p)
     isactive(p,v) || continue
-    x,y = X[v],X[graph[v][2]]
-    area += x[1]*y[2] - y[1]*x[2]
+    area += cross_product(X[v],X[graph[v][2]])
   end
   area/2
 end
+
+cross_product(a::Point{2},b::Point{2}) = a[1]*b[2] - b[1]*a[2]
+cross_product(a::Point{3},b::Point{3}) = a×b

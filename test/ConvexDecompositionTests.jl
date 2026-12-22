@@ -116,6 +116,19 @@ test_decomposition(polygon(M);area=6,reflex=1)
 test_decomposition(polygon(star);area=graph_area(polygon(star)),reflex=5)
 test_decomposition(polygon(comb);area=13,reflex=6)
 
+# Polygons in space (faces of polyhedra): the same pieces as in the plane
+flattened(q) = GeneralPolytope{2}(flatten.(get_vertex_coordinates(q)),get_graph(q))
+for (xy,area,reflex) in ((square,1,0),(U,5,2),(arches,9,2),(M,6,1),(comb,13,6),(reverse(U),-5,2))
+  p = embedded_polygon(xy)
+  @test length(first(reflex_faces(p))) == reflex
+  pieces = convex_decomposition(p)
+  @test length(pieces) == length(convex_decomposition(polygon(xy)))
+  @test sum(norm∘graph_area,pieces) ≈ abs(area)
+  @test sum(graph_area,pieces) ≈ area * (plane_e1 × plane_e2)
+  @test all( q -> all(c->is_convex_cycle(c,sign(area)),cycles(flattened(q))), pieces )
+end
+@inferred convex_decomposition(embedded_polygon(U))
+
 # Clockwise: the reflex vertices are the same
 test_decomposition(polygon(reverse(U));area=-5,reflex=2)
 
