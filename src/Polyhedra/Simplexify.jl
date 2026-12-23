@@ -15,11 +15,8 @@ function simplexify_boundary(poly::Polyhedron{3},stl::GridTopology)
   D = 3
   stack = Int32[]
   v_to_pv = get_metadata(poly).vertex_to_parent_vertex
-  if isopen(poly)
-    v_to_Π = get_metadata(poly).vertex_to_original_faces
-  else
-    v_to_Π = get_metadata(poly).vertex_to_planes
-  end
+  data = get_metadata(poly)
+  v_to_Π = isopen(poly) ? data.vertex_to_original_faces : data.vertex_to_planes
   facedims = get_facedims(stl)
   facet_list = Int32[]
   istouch = map( i -> falses(length(i)), get_graph(poly) )
@@ -39,7 +36,7 @@ function simplexify_boundary(poly::Polyhedron{3},stl::GridTopology)
       append!( facet_list, v_to_Π[v] )
       filter!( i -> i > 0, facet_list)
       filter!( i -> facedims[i] == num_dims(stl), facet_list)
-      filter!( i -> i ∈ v_to_Π[vnext], facet_list )
+      filter!( in(v_to_Π[vnext]), facet_list )
       while vnext != v
         inext = findfirst( isequal(vcurrent), get_graph(poly)[vnext] )
         inext = ( inext % length( get_graph(poly)[vnext] ) ) + 1
@@ -47,7 +44,7 @@ function simplexify_boundary(poly::Polyhedron{3},stl::GridTopology)
         vcurrent = vnext
         vnext = get_graph(poly)[vnext][inext]
         vnext ∉ (OPEN,UNSET) || break
-        filter!( i -> i ∈ v_to_Π[vnext], facet_list )
+        filter!( in(v_to_Π[vnext]), facet_list )
         !isempty(facet_list) || break
         if v ∉ (vcurrent,vnext)
           kx = (v,vcurrent,vnext)

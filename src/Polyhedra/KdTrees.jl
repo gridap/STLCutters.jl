@@ -27,9 +27,9 @@ function refine_by_vertices(Γ,K,vertices,atol)
       R = Γn,Kn
     else
       Γr,Kr = empty(Γn),empty(Kn)
-      vertices = view(vertices,i+1:length(vertices))
+      rest = view(vertices,i+1:length(vertices))
       for (γ,k) in zip(Γn,Kn)
-        Γi,Ki = refine_by_vertices(γ,k,vertices,atol)
+        Γi,Ki = refine_by_vertices(γ,k,rest,atol)
         append!(Γr,Γi)
         append!(Kr,Ki)
       end

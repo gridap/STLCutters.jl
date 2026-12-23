@@ -314,7 +314,7 @@ function compact!(data::PolyhedronData,ids,old_to_new)
     v_to_pv[i] = old_to_new[pv]
   end
   deleteat!(v_to_pe,ids)
-  f = i -> i == UNSET ? i : old_to_new[i]
+  f = i -> i == UNSET ? Int32(UNSET) : Int32(old_to_new[i])
   for (i,pe) in enumerate(v_to_pe)
     v_to_pe[i] = (f(pe[1]),f(pe[2]))
   end

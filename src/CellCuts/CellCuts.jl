@@ -49,6 +49,7 @@ function compute_polyhedra!(caches,Γ0,stl,p,f_to_isempty,Πf,Πr,
   else
     if kdtree
       Γv,Kv = refine_by_vertices(Γk,K,atol)
+      Γv,Kv = convert(Vector{typeof(Γk)},Γv),convert(Vector{typeof(K)},Kv)
     else
       Γv,Kv = [Γk],[K]
     end
@@ -200,13 +201,16 @@ function decompose(surf::Polyhedron,cell::Polyhedron,rfaces,empty_facets,stl)
     else
       S,K = [surf],[cell]
     end
+    # no piece is missing by now: the vectors are of polyhedra
+    S = convert(Vector{typeof(surf)},S)
+    K = convert(Vector{typeof(cell)},K)
     if length(rfaces) == i
       R = S,K
     else
       Sr,Kr = empty(S),empty(K)
-      rfaces = view(rfaces,i+1:length(rfaces))
+      rest = view(rfaces,i+1:length(rfaces))
       for (s,k) in zip(S,K)
-        Si,Ki = decompose(s,k,rfaces,empty_facets,stl)
+        Si,Ki = decompose(s,k,rest,empty_facets,stl)
         append!(Sr,Si)
         append!(Kr,Ki)
       end

@@ -67,7 +67,7 @@ origin(a::Plane) = a.origin
 function normal(a::CartesianPlane{D,T}) where {D,T}
   n = zero( VectorValue{D,T} )
   data = Tuple(n)
-  v = a.positive ? 1 : -1
+  v = a.positive ? one(T) : -one(T)
   data = Base.setindex(data,v,a.d)
   VectorValue( data )
 end
