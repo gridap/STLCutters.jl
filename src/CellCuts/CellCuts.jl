@@ -179,45 +179,47 @@ function refine(
   Kn_clip
 end
 
+# The pieces still to split wait in a stack instead of in recursive calls: a piece is
+# referenced from nowhere once it is split, so its memory can be freed (the depth is up
+# to the number of reflex faces). Last in, first out, the negative side on top: depth
+# first, as the recursion it replaces, with the same pieces in the same order.
 function decompose(surf::Polyhedron,cell::Polyhedron,rfaces,empty_facets,stl)
-  i = findfirst(i->has_original_reflex_face(surf,i,empty=false), rfaces )
-  if i === nothing
-    R = [surf],[cell]
-  else
-    delete_inactive_planes!(surf,cell,stl)
+  Sr,Kr = typeof(surf)[],typeof(cell)[]
+  # (surface piece, cell piece, first of `rfaces` still to try on them)
+  stack = [(surf,cell,1)]
+  while !isempty(stack)
+    s,k,first_rface = pop!(stack)
+    i = findnext(rf->has_original_reflex_face(s,rf,empty=false), rfaces, first_rface )
+    if i === nothing
+      push!(Sr,s)
+      push!(Kr,k)
+      continue
+    end
+    delete_inactive_planes!(s,k,stl)
     rf = rfaces[i]
-    if !has_coplanars(surf.metadata,rf) || !contains_coplanars(surf.metadata,rf)
-      s⁻,s⁺ = split_overlapping(surf,rf)
-      k⁻,k⁺ = split(cell,rf)
+    if !has_coplanars(s.metadata,rf) || !contains_coplanars(s.metadata,rf)
+      s⁻,s⁺ = split_overlapping(s,rf)
+      k⁻,k⁺ = split(k,rf)
       S = [s⁻,s⁺]
       K = [k⁻,k⁺]
       if any(isnothing,S) || any(!has_facets,S)
-        S,K = _split_reflex_face(S,K,surf,cell,stl,rf,empty_facets)
+        S,K = _split_reflex_face(S,K,s,k,stl,rf,empty_facets)
       end
       if any(isnothing,K)
         j = findfirst(!isnothing,K)
         S,K = [S[j]],[K[j]]
       end
     else
-      S,K = [surf],[cell]
+      S,K = [s],[k]
     end
     # no piece is missing by now: the vectors are of polyhedra
     S = convert(Vector{typeof(surf)},S)
     K = convert(Vector{typeof(cell)},K)
-    if length(rfaces) == i
-      R = S,K
-    else
-      Sr,Kr = empty(S),empty(K)
-      rest = view(rfaces,i+1:length(rfaces))
-      for (s,k) in zip(S,K)
-        Si,Ki = decompose(s,k,rest,empty_facets,stl)
-        append!(Sr,Si)
-        append!(Kr,Ki)
-      end
-      R = Sr,Kr
+    for j in reverse(eachindex(S))
+      push!(stack,(S[j],K[j],i+1))
     end
   end
-  R
+  Sr,Kr
 end
 
 function is_reflex(poly::Polyhedron,stl::STL,reflex_face;inside)
