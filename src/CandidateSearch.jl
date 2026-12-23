@@ -99,10 +99,13 @@ function compute_cell_to_facets(grid::GridPortion,stl;kwargs...)
 end
 
 """
-    compute_cell_to_facets(a::UnstructuredGrid,b::Grid[,a_mask])
+    compute_cell_to_facets(a::Grid,b::Grid[,a_mask];bounding_box=false)
 
   [`compute_cell_to_facets`](@ref) computes the cells in `b` colliding
-  each cell in `a:UnstructuredGrid`. The output is a vector of vectors.
+  each cell in `a`, any grid. The output is a vector of vectors.
+
+  With `bounding_box=true` only the bounding boxes of the cells are compared: `a` and `b`
+  can then be any grids (e.g. of general polytopes).
 
 !!! note
     This function uses a `CartesianGrid` internally. It is not optimized
@@ -111,17 +114,17 @@ end
 !!! note
     This function allows **false positives**.
 """
-function compute_cell_to_facets(a::UnstructuredGrid,b,a_mask=Trues(num_cells(a)))
+function compute_cell_to_facets(a::Grid,b,a_mask=Trues(num_cells(a));bounding_box=false)
   tmp = cartesian_bounding_model(a)
   tmp_to_a = compute_cell_to_facets(tmp,a,Trues(num_cells(tmp)),a_mask;bounding_box=true)
   tmp_to_b = compute_cell_to_facets(tmp,b;bounding_box=true)
   a_to_tmp = inverse_index_map(tmp_to_a,num_cells(a))
   a_to_b = compose_index_map(a_to_tmp,tmp_to_b)
-  a_to_b = filter_intersections(a,b,a_to_b)
+  a_to_b = filter_intersections(a,b,a_to_b;bounding_box)
   a_to_b
 end
 
-function filter_intersections(a::Grid,b,a_to_b)
+function filter_intersections(a::Grid,b,a_to_b;bounding_box=false)
   CELL_EXPANSION_FACTOR = 1e-3
   n = Threads.maxthreadid()
   t_as = map(_->Int32[],1:n)
@@ -136,16 +139,20 @@ function filter_intersections(a::Grid,b,a_to_b)
     Δ = (pmax - pmin) * CELL_EXPANSION_FACTOR
     pmin = pmin - Δ
     pmax = pmax + Δ
-    a_is_simplex = is_simplex(a,ai)
+    a_is_simplex = !bounding_box && is_simplex(a,ai)
     if a_is_simplex
       cell_a = get_cell!(ca,a,ai)
       cell_a = expand_face(cell_a,norm(Δ))
     end
     for bi in getindex!(c,a_to_b,ai)
-      cell_b = get_cell!(cb,b,bi)
-      if ( a_is_simplex && has_intersection(cell_a,cell_b) ) ||
-         ( !a_is_simplex && voxel_intersection(cell_b,pmin,pmax) )
-
+      if bounding_box
+        qmin,qmax = get_bounding_box!(cb,b,bi)
+        hit = voxel_intersection(qmin,qmax,pmin,pmax)
+      else
+        cell_b = get_cell!(cb,b,bi)
+        hit = a_is_simplex ? has_intersection(cell_a,cell_b) : voxel_intersection(cell_b,pmin,pmax)
+      end
+      if hit
         push!(as,ai)
         push!(bs,bi)
       end

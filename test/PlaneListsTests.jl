@@ -18,13 +18,21 @@ nf = num_facets(HEX)
 @test !is_cell_facet(expanded_id(cell_facet_id(1),nf),nf)
 @test !is_cell_facet(cell_facet_id(nf+1),nf)
 
-# The planes of a cell: the interior is on the side the list says, for boxes and simplices
+# The planes of a cell: the interior is on the side the list says, for boxes, simplices
+# with their vertices in any order and general polytopes; plane `f` is that of facet `f`
 
+hexbox = [Point(x,y,z) for z in (0.0,2.0) for y in (0.0,1.0) for x in (0.0,1.0)]
+tet = [Point(0.0,0.0,0.0),Point(1.0,0.0,0.0),Point(0.0,1.0,0.0),Point(0.0,0.0,1.0)]
+tri = [Point(0.0,0.0),Point(1.0,0.0),Point(0.0,1.0)]
 for (p,coords) in (
-  (HEX,[Point(x,y,z) for z in (0.0,2.0) for y in (0.0,1.0) for x in (0.0,1.0)]),
-  (TET,[Point(0.0,0.0,0.0),Point(1.0,0.0,0.0),Point(0.0,1.0,0.0),Point(0.0,0.0,1.0)]) )
+  (HEX,hexbox), (TET,tet), (TET,tet[[2,1,3,4]]), (TRI,tri), (TRI,tri[[2,1,3]]),
+  (Polyhedron(HEX,hexbox),hexbox), (Polyhedron(TET,tet[[2,1,3,4]]),tet[[2,1,3,4]]),
+  (Polygon(TRI,tri),tri), (Polygon(reverse(tri)),reverse(tri)) )
 
   Πk = cell_plane_list(p,coords)
+  for f in 1:num_facets(p), v in get_faces(p,num_dims(p)-1,0)[f]
+    @test abs(signed_distance(coords[v],Πk.planes[f])) < 1e-14
+  end
   @test num_planes(Πk) == num_facets(p)
   @test get_plane_ids(Πk) == [ cell_facet_id(f) for f in 1:num_facets(p) ]
   centre = sum(coords)/length(coords)

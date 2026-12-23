@@ -75,6 +75,23 @@ function cell_plane_list(p::Polytope,coords)
   PlaneList(collect(Int32,ids),identity.(planes),collect(Bool,interior_is_negative))
 end
 
+# A cell that is a general polytope carries its coordinates. It must be convex: the
+# normals point away from its centre. Its facets are those of Gridap's face tables
+# (`get_faces(p,D-1,0)`, the numbering of the topology), not those of the walk on its
+# graph, which starts anywhere.
+function cell_plane_list(p::GeneralPolytope{D},coords=get_vertex_coordinates(p)) where D
+  X = get_vertex_coordinates(p)
+  centre = sum(X)/length(X)
+  planes = map(get_faces(p,D-1,0)) do facet
+    n = normalize(facet_direction(X,facet))
+    Plane(X[first(facet)], (X[first(facet)]-centre)⋅n < 0 ? -n : n)
+  end
+  PlaneList(Int32[cell_facet_id(f) for f in eachindex(planes)],planes)
+end
+
+facet_direction(X::AbstractVector{<:Point{2}},facet) = orthogonal(X[facet[2]]-X[facet[1]])
+facet_direction(X::AbstractVector{<:Point{3}},facet) = signed_area(X,facet)
+
 """
     expand(a::PlaneList,dist) -> PlaneList
 

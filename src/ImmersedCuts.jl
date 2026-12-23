@@ -18,14 +18,18 @@
 """
     PolytopalCutter(;dims=nothing,atol=nothing)
 
-  Cutter of an immersed model of general polytopes (convex or not) by a Cartesian
-  background model:
+  Cutter of an immersed model of general polytopes (convex or not) by a background model
+  of strictly convex cells with planar facets (no two facets of a cell on the same plane):
 
       cut(PolytopalCutter(),bgmodel,imodel) -> ImmersedDiscreteModel
 
+  The background can be Cartesian, simplicial or polytopal (any other model with planar
+  facets as `PolytopalDiscreteModel(bgmodel)`). In a polytopal background the reference
+  coordinates of a point are its coordinates, as in Gridap.
+
   * `dims`: the dimensions of the ifaces to cut (default: all, `0:D`).
   * `atol`: vertices closer than `atol` to a plane are on it (default: `1e-10` times the
-    smallest size of the background cells).
+    smallest side of the bounding boxes of the background cells).
 
   The reference coordinates of the cutfaces in their ifaces (`point_to_ircoords`) are left
   empty: general polytopes have no reference space.
@@ -39,16 +43,17 @@ PolytopalCutter(;dims=nothing,atol=nothing) = PolytopalCutter(dims,atol)
 
 function cut(
   cutter::PolytopalCutter,
-  bgmodel::CartesianDiscreteModel{D},
+  bgmodel::DiscreteModel{D,D},
   imodel::PolytopalDiscreteModel{D,D}) where D
 
+  @notimplementedif !has_convex_cells(get_grid(bgmodel)) "The background cells must be boxes along the axes, simplices or strictly convex polytopes (no two facets of a cell on the same plane); other cells with planar facets as PolytopalDiscreteModel(bgmodel)"
   dims = something(cutter.dims,0:D)
-  atol = something(cutter.atol,1e-10*minimum(get_cartesian_descriptor(bgmodel).sizes))
+  atol = something(cutter.atol,1e-10*min_box_side(get_grid(bgmodel)))
   topo = get_grid_topology(imodel)
   bg_topo = get_grid_topology(bgmodel)
-  bg_polytope = only(get_polytopes(bgmodel))
+  bg_polytopes = get_cell_polytopes(get_grid(bgmodel))
   bg_coords = get_cell_coordinates(get_grid(bgmodel))
-  bg_inverse_maps = lazy_map(inverse_map,get_cell_map(get_grid(bgmodel)))
+  bg_inverse_maps = inverse_cell_maps(get_grid(bgmodel))
   bgcell_to_icells = compute_cell_to_facets(bgmodel,get_grid(imodel);bounding_box=true)
   icell_to_bgcells = inverse_index_map(bgcell_to_icells,num_cells(imodel))
 
@@ -57,6 +62,7 @@ function cut(
     p = tracked_polytope(topo,icell)
     pieces = convex_decomposition(p,reflex_iface_planes(topo,icell,p);atol)
     for bgcell in icell_to_bgcells[icell]
+      bg_polytope = bg_polytopes[bgcell]
       planes = cell_plane_list(bg_polytope,bg_coords[bgcell])
       bg = BackgroundCell(bgcell,planes,bg_inverse_maps[bgcell],bg_topo,bg_polytope)
       q = clip_by_cell(p,planes;atol)
@@ -132,6 +138,32 @@ struct BackgroundCell{D,P<:AbstractPlane,M,T<:GridTopology{D},R<:Polytope{D}}
   polytope::R
 end
 
+# Whether the cells of the background are what the cut can clip with: boxes with their
+# sides along the axes, simplices or strictly convex polytopes
+function has_convex_cells(grid::Grid)
+  all( t -> is_strictly_convex(t...), zip(get_cell_polytopes(grid),get_cell_coordinates(grid)) )
+end
+
+function is_strictly_convex(p::Polytope{D},coords) where D
+  pmin,pmax = first(coords),last(coords)
+  is_simplex(p) || ( is_n_cube(p) &&
+    all( x -> all( i -> x[i] == pmin[i] || x[i] == pmax[i], 1:D ), coords ) )
+end
+
+# No reflex faces and no two facets on the same plane (in a convex polytope, those with
+# the same normal): what lies on the planes of several facets is then on the face where
+# they meet, which `is_kept` relies on
+function is_strictly_convex(p::GeneralPolytope,coords;tol=1e-10)
+  num_planes(reflex_planes(p;tol)) == 0 || return false
+  normals = map(normal,cell_plane_list(p).planes)
+  all( i -> all( j -> norm(normals[i]-normals[j]) > tol, 1:i-1 ), eachindex(normals) )
+end
+
+# For each cell, the map from the physical space to its reference space; in a polytopal
+# grid both are the same
+inverse_cell_maps(grid::Grid) = lazy_map(inverse_map,get_cell_map(grid))
+inverse_cell_maps(grid::PolytopalGrid) = get_cell_map(grid)
+
 # `q` inside the background cell of these `planes`, or nothing. The vertices on the
 # planes are kept (`boundary=true`), as the STL cut does with the surface.
 function clip_by_cell(q::GeneralPolytope,planes::PlaneList;atol)
@@ -151,8 +183,9 @@ end
 
 # Whether the background cell keeps the face of `q` with these vertices. A face on the
 # boundary of the cell (all its vertices at distance exactly zero of some facets, so on the
-# background face where those facets meet, which is found without coordinates) is kept only
-# by the first of the cells around that background face.
+# background face where those facets meet: the largest face of the cell on all of them,
+# found without coordinates) is kept only by the first of the cells around that background
+# face.
 function is_kept(bg::BackgroundCell{D},q::GeneralPolytope,face) where D
   data = get_metadata(q)
   lfacets = Int[]
@@ -161,10 +194,13 @@ function is_kept(bg::BackgroundCell{D},q::GeneralPolytope,face) where D
     all( v -> iszero(distances[v]), face ) && push!(lfacets,cell_facet(id))
   end
   !isempty(lfacets) || return true
-  d = D - length(lfacets)
-  lface = only(mapreduce( lfacet -> get_faces(bg.polytope,D-1,d)[lfacet], intersect, lfacets ))
-  bgface = get_faces(bg.topo,D,d)[bg.id][lface]
-  bg.id == minimum(get_faces(bg.topo,d,D)[bgface])
+  for d in D-1:-1:0
+    lfaces = mapreduce( lfacet -> get_faces(bg.polytope,D-1,d)[lfacet], intersect, lfacets )
+    !isempty(lfaces) || continue
+    bgface = get_faces(bg.topo,D,d)[bg.id][only(lfaces)]
+    return bg.id == minimum(get_faces(bg.topo,d,D)[bgface])
+  end
+  @unreachable "The facets of a convex cell that meet have a face in common"
 end
 
 # The cutfaces

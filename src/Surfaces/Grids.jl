@@ -10,6 +10,9 @@ function is_simplex(grid::Grid{D},i) where D
   is_simplex(p)
 end
 
+# The cells of a polytopal grid are general polytopes, whatever their shape
+is_simplex(grid::PolytopalGrid,i) = false
+
 function is_simplex(topo::GridTopology,i)
   @check length(get_polytopes(topo)) == 1
   is_simplex(get_polytopes(topo)[1])
@@ -348,6 +351,21 @@ function max_length(grid::Grid)
 end
 
 max_length(model::DiscreteModel) = max_length(get_grid(model))
+
+"""
+    min_box_side(grid::Grid)
+
+  The smallest side of the bounding boxes of the cells of a grid.
+"""
+function min_box_side(grid::Grid)
+  min_side = Inf
+  c = get_cell_cache(grid)
+  for i in 1:num_cells(grid)
+    pmin,pmax = get_bounding_box!(c,grid,i)
+    min_side = min(min_side,minimum(Tuple(pmax-pmin)))
+  end
+  min_side
+end
 
 function get_bounding_box(grid::CartesianGrid)
   desc = get_cartesian_descriptor(grid)

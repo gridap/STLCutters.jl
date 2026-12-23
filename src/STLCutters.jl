@@ -31,6 +31,7 @@ using Gridap.ReferenceFEs: PolytopalQuadrature
 using Gridap.ReferenceFEs: simplex_polytope
 using Gridap.Geometry: PolytopalDiscreteModel, PolytopalGridTopology, PolytopalGrid
 using Gridap.Geometry: generate_cells_around
+using Gridap.Geometry: get_cell_polytopes
 using Gridap.ReferenceFEs: polyhedron_from_faces
 using Gridap.Arrays: length_to_ptrs!
 using GridapEmbedded.Interfaces: ImmersedDiscreteModel, ImmersedFaceData, SubFaceData

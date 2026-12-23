@@ -1,6 +1,6 @@
 module ImmersedCutsTests
 
-# The cut of immersed polytopal models by a Cartesian background (`PolytopalCutter`).
+# The cut of immersed polytopal models by a background of convex cells (`PolytopalCutter`).
 #
 # Coverage: the cutfaces of every iface add up to it. Each ivertex is in exactly one
 # background cell; the measures of the cutfaces of every edge, face and cell equal its
@@ -8,6 +8,10 @@ module ImmersedCutsTests
 #
 # Cross-check: a simplicial model cut as a polytopal model has, in every background cell,
 # the volume that GridapEmbedded's cutter of simplicial models gives.
+#
+# Backgrounds: Cartesian, simplicial (simplices of both orientations) and of strictly
+# convex polytopes, with the same coverage; a Cartesian background as boxes and as polytopes gives the same
+# volume in every cell.
 
 using Test
 using LinearAlgebra
@@ -16,6 +20,8 @@ using Gridap.Geometry
 using Gridap.ReferenceFEs
 using Gridap.Arrays
 using Gridap.ReferenceFEs: signed_volume
+using Gridap.ReferenceFEs: polyhedron_from_faces
+using Gridap.Geometry: PolytopalGridTopology, PolytopalGrid
 using GridapEmbedded
 using GridapEmbedded.Interfaces: ImmersedDiscreteModel, SubFaceTriangulation
 using GridapEmbedded.Interfaces: get_iface_to_cutfaces, get_cutfaces, get_bgcell_to_cutfaces
@@ -95,9 +101,9 @@ voronoi = Geometry.voronoi(simplexify(CartesianDiscreteModel((0.13,0.87,0.21,0.7
 test_coverage(voronoi,bg2;nonconvex=false)
 
 # 2D: vertices and edges on the lines of the background
-aligned = PolytopalDiscreteModel(CartesianDiscreteModel((0,1,0,1),(4,4)))
-test_coverage(aligned,bg2;nonconvex=false)
-test_coverage(first(merge_blocks(aligned,4)),bg2;nonconvex=true)
+aligned2 = PolytopalDiscreteModel(CartesianDiscreteModel((0,1,0,1),(4,4)))
+test_coverage(aligned2,bg2;nonconvex=false)
+test_coverage(first(merge_blocks(aligned2,4)),bg2;nonconvex=true)
 test_coverage(Geometry.voronoi(simplexify(CartesianDiscreteModel((0,1,0,1),(4,4)))),bg2;nonconvex=false)
 
 # 3D: hexahedra not aligned with the background, and their non-convex merges
@@ -120,5 +126,37 @@ for (simplices,bgmodel) in (
   @test maximum(abs.(a.-b)) < 1e-12
   @test sum(b) > 0
 end
+
+# Other backgrounds: simplices (of both orientations), strictly convex polytopes
+pyramids = let
+  # a cube as six pyramids around its centre, where the facets of each of them all meet
+  X = [ [Point(x,y,z) for z in (0.0,1.0) for y in (0.0,1.0) for x in (0.0,1.0)]..., Point(0.5,0.5,0.5) ]
+  cell_to_vertices = Table([ Int32[base[[1,2,4,3]]...,9] for base in get_faces(HEX,2,0) ])
+  faces = [[1,2,3,4],[2,1,5],[3,2,5],[4,3,5],[1,4,5]]
+  polytopes = [ first(polyhedron_from_faces(X[vertices],faces)) for vertices in cell_to_vertices ]
+  topo = PolytopalGridTopology(X,cell_to_vertices,polytopes)
+  PolytopalDiscreteModel(PolytopalGrid(X,cell_to_vertices,polytopes),topo,FaceLabeling(topo))
+end
+for (imodels,bgmodels) in (
+  ( (quads, first(merge_blocks(quads,6)), aligned2),
+    (simplexify(bg2), PolytopalDiscreteModel(bg2), PolytopalDiscreteModel(simplexify(bg2))) ),
+  ( (hexes, first(merge_blocks(hexes,4)), aligned),
+    (simplexify(bg3), PolytopalDiscreteModel(bg3), PolytopalDiscreteModel(simplexify(bg3)), pyramids) ))
+  for imodel in imodels, bgmodel in bgmodels
+    test_coverage(imodel,bgmodel;nonconvex=num_nonconvex(imodel) > 0)
+  end
+end
+
+for (imodel,bgmodel) in ((quads,bg2),(aligned2,bg2),(hexes,bg3),(aligned,bg3))
+  a = bgcell_volumes(cut(PolytopalCutter(),bgmodel,imodel))
+  b = bgcell_volumes(cut(PolytopalCutter(),PolytopalDiscreteModel(bgmodel),imodel))
+  @test maximum(abs.(a.-b)) < 1e-14
+end
+
+# Cells that are not convex, with two facets on a plane (the Voronoi cells on the boundary)
+# or not planar are rejected
+@test_throws ErrorException cut(PolytopalCutter(),voronoi,quads)
+@test_throws ErrorException cut(PolytopalCutter(),first(merge_blocks(aligned2,4)),quads)
+@test_throws ErrorException cut(PolytopalCutter(),UnstructuredDiscreteModel(CartesianDiscreteModel((0,1,0,1),(8,8);map=rotation2(0.3))),quads)
 
 end # module
