@@ -318,8 +318,21 @@ function compact!(data::PolyhedronData,ids,old_to_new)
   for (i,pe) in enumerate(v_to_pe)
     v_to_pe[i] = (f(pe[1]),f(pe[2]))
   end
+  # `deleteat!` keeps the memory of the removed entries, and a piece cut off a large
+  # polyhedron lives on with the room of the whole (`split` copies the data with room
+  # for all the vertices; one vector of distances per plane). `sizehint!` gives that
+  # room back. It copies the vector, so it is done only when the piece holds more than
+  # four times what it uses: always, it costs 10-17 % of the cut.
+  shrink = length(ids) > 3*length(v_to_pv)
   for v_to_dist in Π_to_v_to_dist
     deleteat!(v_to_dist,ids)
+    shrink && sizehint!(v_to_dist,length(v_to_dist))
+  end
+  if shrink
+    sizehint!(v_to_Π,length(v_to_Π))
+    sizehint!(v_to_of,length(v_to_of))
+    sizehint!(v_to_pv,length(v_to_pv))
+    sizehint!(v_to_pe,length(v_to_pe))
   end
   data
 end

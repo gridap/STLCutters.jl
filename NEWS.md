@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The cut is about twice as fast and allocates about half the memory, with identical results: plain loops instead of lazy arrays in the cell kernel, `split` in two phases (the cut edges first, then the new vertices, with the arrays sized once), and one walk over the faces of a polyhedron (`foreach_face`) for the boundary of the cut cells.
 - `compute_cell_to_facets(a, b; bounding_box=true)` accepts any pair of grids (unstructured or polytopal `a`), comparing bounding boxes only.
 - The planes of a simplicial background cell are computed 90 times faster (plain code instead of lazy arrays; same values).
+- Memory of the cut of a cell with many STL facets: pieces give back the room of the polyhedron they were cut from, and `decompose` uses a stack instead of recursion. A cell with 1080 candidate facets goes from 18.9 to 5.5 GiB and one with 1800 now finishes with 2.6 GiB (more than 40 GiB before); identical results, same time.
 - Type instabilities removed from the cell kernels (`compact!`, the boundary face walk, `decompose`, the normal of a Cartesian plane): the STL cut is 1.12–1.16 times faster and the immersed cut 1.08–1.15, with identical results.
 - Loading an STL groups the vertices in one pass (up to 1.5 times faster on large files).
 - Julia 1.10 (LTS) is now the minimum supported version.
