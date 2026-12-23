@@ -199,10 +199,12 @@ function normal(::Face,::Integer)
   @abstractmethod
 end
 
+# Outward normal of a facet of a cell, whatever the orientation of the cell (a simplex
+# with its vertices in any order): the one that points away from its centre
 function normal(f::Face{D,D},facet::Integer) where D
-  p = get_polytope(f)
-  n = normal( get_facet(f,facet) )
-  n * get_facet_orientations(p)[facet]
+  lf = get_facet(f,facet)
+  n = normal(lf)
+  (center(lf)-center(f))⋅n < 0 ? -n : n
 end
 
 function normal(f::Face{1,D},facet::Integer) where D

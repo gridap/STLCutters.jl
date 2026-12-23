@@ -166,17 +166,18 @@ function get_cell_planes(p::Polytope,coords)
   end
 end
 
+# The plane of each facet goes through its centre. Its normal is the outward one or its
+# opposite, the one that is larger as a tuple, so that the two cells of a facet see the
+# same plane; `interior_is_negative` says which of the two it is.
 function get_cell_planes(face::Face)
   n_facets = num_facets(face)
-  facets = lazy_map(get_facet,Fill(face,n_facets),1:n_facets)
-  centers = lazy_map(center,facets)
-  normals = lazy_map(normal,Fill(face,n_facets),1:n_facets)
-  mask = lazy_map(n-> n > -n, normals)
-  facs = lazy_map(i->(-1)^(i+1),mask)
-  _normals = lazy_map(*,normals,facs)
-  planes = lazy_map(Plane,centers,_normals)
+  normals = map( i -> normal(face,i), 1:n_facets )
+  interior_is_negative = map( n -> n > -n, normals )
+  planes = map(1:n_facets) do i
+    Plane(center(get_facet(face,i)), interior_is_negative[i] ? normals[i] : -normals[i])
+  end
   ids = -(1:n_facets)
-  planes,ids,mask
+  planes,ids,interior_is_negative
 end
 
 """
